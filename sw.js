@@ -3,23 +3,25 @@
  * Enables offline PWA support with intelligent caching strategies
  */
 
-const CACHE_VERSION = 'waveism-v1.4.0';
+const CACHE_VERSION = 'waveism-v1.6.0';
 const STATIC_CACHE = CACHE_VERSION + '-static';
 const DYNAMIC_CACHE = CACHE_VERSION + '-dynamic';
+const MAX_DYNAMIC_ENTRIES = 60;
 
 // Core assets that should always be cached.
-// Pages request shared.css/shared.js with a ?v= cache-buster; the lookups below
-// use { ignoreSearch: true } so those still resolve to these entries.
 const CORE_ASSETS = [
     './',
     './index.html',
     './manifest.json',
-    './components/shared.css',
-    './components/shared.js',
+    './components/shared.css?v=6',
+    './components/shared.js?v=6',
+    './components/hamiltonian_physics.js',
+    './components/physics_ontology.js',
     './favicon.png',
     './icons/icon-180.png',
     './icons/icon-192.png',
-    './icons/icon-512.png'
+    './icons/icon-512.png',
+    './icons/icon-512-maskable.png'
 ];
 
 // HTML pages for offline access
@@ -41,8 +43,19 @@ const PAGE_ASSETS = [
 // CDN assets to cache
 const CDN_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
-    'https://fonts.googleapis.com/css2?family=Inter:wght@300;400&family=JetBrains+Mono:wght@300;400;500&display=swap'
+    'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap'
 ];
+
+function trimCache(cacheName, maxEntries) {
+    caches.open(cacheName).then(cache => {
+        cache.keys().then(keys => {
+            if (keys.length > maxEntries) {
+                const excess = keys.length - maxEntries;
+                return Promise.all(keys.slice(0, excess).map(key => cache.delete(key)));
+            }
+        });
+    });
+}
 
 // Install event - cache core assets
 self.addEventListener('install', (event) => {
@@ -61,23 +74,21 @@ self.addEventListener('install', (event) => {
                         return cache.addAll(PAGE_ASSETS).catch(err => {
                             console.warn('[SW] Some page assets failed to cache:', err);
                         });
+                    })
+                    .then(() => {
+                        // Store CDN assets in STATIC_CACHE so dynamic FIFO trimming never evicts Three.js
+                        return Promise.all(
+                            CDN_ASSETS.map(url =>
+                                fetch(url, { mode: 'cors' })
+                                    .then(response => {
+                                        if (response.ok) {
+                                            return cache.put(url, response);
+                                        }
+                                    })
+                                    .catch(() => console.warn('[SW] CDN cache failed for:', url))
+                            )
+                        );
                     });
-            })
-            .then(() => {
-                // Cache CDN assets in dynamic cache
-                return caches.open(DYNAMIC_CACHE).then(cache => {
-                    return Promise.all(
-                        CDN_ASSETS.map(url =>
-                            fetch(url, { mode: 'cors' })
-                                .then(response => {
-                                    if (response.ok) {
-                                        return cache.put(url, response);
-                                    }
-                                })
-                                .catch(err => console.warn('[SW] CDN cache failed for:', url))
-                        )
-                    );
-                });
             })
             .then(() => self.skipWaiting())
     );
@@ -123,32 +134,39 @@ self.addEventListener('fetch', (event) => {
                     // Clone and cache the response
                     const responseClone = response.clone();
                     caches.open(DYNAMIC_CACHE)
-                        .then(cache => cache.put(request, responseClone));
+                        .then(cache => {
+                            cache.put(request, responseClone);
+                            trimCache(DYNAMIC_CACHE, MAX_DYNAMIC_ENTRIES);
+                        });
                     return response;
                 })
                 .catch(() => {
-                    // Offline - try cache
+                    // Offline - try exact match, then clean-URL .html alias, then index fallback
                     return caches.match(request, { ignoreSearch: true })
                         .then(cachedResponse => {
                             if (cachedResponse) {
                                 return cachedResponse;
                             }
-                            // Return offline fallback page if needed
+                            if (!url.pathname.endsWith('.html') && url.pathname !== '/') {
+                                return caches.match(url.pathname + '.html').then(aliasRes => {
+                                    return aliasRes || caches.match('./index.html');
+                                });
+                            }
                             return caches.match('./index.html');
                         });
                 })
         );
     } else {
-        // Cache First for static assets (JS, CSS, images, fonts).
-        // ignoreSearch so './components/shared.js' also serves '...?v=4'.
+        // Cache First for exact static asset URLs so ?v= bumps fetch fresh files;
+        // fall back to ignoreSearch only if the network request fails offline.
         event.respondWith(
-            caches.match(request, { ignoreSearch: true })
+            caches.match(request)
                 .then(cachedResponse => {
                     if (cachedResponse) {
                         return cachedResponse;
                     }
 
-                    // Not in cache - fetch and cache
+                    // Not in exact cache - fetch and cache
                     return fetch(request)
                         .then(response => {
                             // Don't cache non-successful responses
@@ -159,10 +177,14 @@ self.addEventListener('fetch', (event) => {
                             // Clone and cache
                             const responseClone = response.clone();
                             caches.open(DYNAMIC_CACHE)
-                                .then(cache => cache.put(request, responseClone));
+                                .then(cache => {
+                                    cache.put(request, responseClone);
+                                    trimCache(DYNAMIC_CACHE, MAX_DYNAMIC_ENTRIES);
+                                });
 
                             return response;
-                        });
+                        })
+                        .catch(() => caches.match(request, { ignoreSearch: true }));
                 })
         );
     }

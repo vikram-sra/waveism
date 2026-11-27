@@ -49,3 +49,9 @@ lerna-debug.log*
 
 # AI Brain
 .gemini/
+
+# Local AI & Build Artifacts
+.claude/
+node_modules/
+dist/
+.vite/

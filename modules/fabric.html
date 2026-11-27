@@ -6,11 +6,14 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>The Fabric of Cosmos | Eternalism & Block Time</title>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -124,20 +127,22 @@
                 <p id="info-equation-explanation"></p>
             </div>
             <div class="info-section">
-                <div class="info-section-title">Deep Field Physics</div>
+                <div class="info-section-title">Waveism Interconnect</div>
                 <p id="info-physics"></p>
             </div>
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('fabric');
 
         let scene, camera, renderer, currentMode = 'loaf';
-        let loafGroup, riverGroup, entropyGroup, expansionGroup;
+        let activeGroup = null;
         let p1 = 0, zoom = 1.0, time = 0, timeScale = 1.0;
         let targetZoom = 1.0, smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
             'loaf': {
@@ -152,7 +157,7 @@
                     { term: 'Eternalism', definition: 'All parts of the loaf are equally real at all times.' }
                 ],
                 physics: 'Lorentz transformations tilt your plane of simultaneity within the 4D manifold, and there is no universal clock — both are settled physics. That the block is therefore all equally REAL (eternalism) is a philosophical reading of relativity, not a theorem it proves; the presentist reading of the same mathematics remains live.',
-                sliderConfig: { label: 'Lorentz Boost', min: -90, max: 90, step: 1, default: 0, units: 'c', decimals: 1 },
+                sliderConfig: { label: 'Lorentz Boost', min: -90, max: 90, step: 1, default: 0, units: 'c', decimals: 2 },
                 contextNote: 'Your velocity rotates your Now-slice through a static 4D block — there is no universal clock.',
                 relevance: 'Your motion literally rotates your definition of "Now". Simultaneous events for you are sequential for someone else.',
                 sources: [
@@ -228,10 +233,7 @@
             camera.position.set(0, 0, 5); // Centered
             camera.lookAt(0, 0, 0);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             const ambientLight = new THREE.AmbientLight(0x404040, 2);
             scene.add(ambientLight);
@@ -241,19 +243,17 @@
 
             createStarField(scene); // Add global starfield
 
-            setupGraphics();
-
             // Input handlers
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v / 100; updateParamDisplay(); },
+                onChange: v => { p1 = v / 100; updateParamDisplay(); needsFrame = true; },
                 formatter: v => v
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (zoomControl) zoomControl.zoom = v / 100; },
+                onChange: v => { if (zoomControl) zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -264,118 +264,123 @@
             window.globalDrag = drag;
             const zoomControl = initZoomHandler(renderer.domElement, { initialZoom: 1.0 });
 
-            renderer.domElement.addEventListener('mouseup', (e) => {
+            renderer.domElement.addEventListener('mouseup', () => {
                 if (window.clickPrevented) { window.clickPrevented = false; return; }
                 drag.autoRotate = !drag.autoRotate;
+                needsFrame = true;
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
             switchMode('loaf');
-            animate(drag, zoomControl);
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
         function updateParamDisplay() {
             const valEl = document.getElementById('param1-value');
-            if (currentMode === 'loaf') valEl.innerText = (p1 * 90).toFixed(0) + '°';
+            if (currentMode === 'loaf') valEl.innerText = 'β: ' + p1.toFixed(2) + 'c';
             else if (currentMode === 'river') valEl.innerText = (p1 * 100).toFixed(0) + '%';
             else if (currentMode === 'entropy') valEl.innerText = (p1 * 100).toFixed(0) + '%';
             else if (currentMode === 'expansion') valEl.innerText = (1 + p1 * 5).toFixed(1) + '×';
         }
 
-        function setupGraphics() {
-            // mode: LOAF (Refined)
-            loafGroup = new THREE.Group();
-            const sliceGeo = new THREE.BoxGeometry(2.5, 1.5, 0.02);
-            for (let i = 0; i < 10; i++) {
-                const isNow = i === 5;
-                const mat = new THREE.MeshPhongMaterial({
-                    color: isNow ? 0x00ffff : 0x004466,
-                    transparent: true,
-                    opacity: isNow ? 0.35 : 0.05,
-                    wireframe: !isNow,
-                    emissive: isNow ? 0x00ffff : 0x000000,
-                    emissiveIntensity: isNow ? 0.5 : 0
-                });
-                const slice = new THREE.Mesh(sliceGeo, mat);
-                slice.position.z = (i - 5) * 0.3;
-                if (isNow) slice.name = "nowSlice";
-                loafGroup.add(slice);
-            }
-
-            // mode: RIVER
-            riverGroup = new THREE.Group();
-            riverGroup.position.y = 0.5; // Added this line
-            const riverGrid = new THREE.GridHelper(20, 40, 0x00ffff, 0x222222);
-            riverGrid.rotation.x = Math.PI / 2;
-            riverGroup.add(riverGrid);
-            const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-            cursor.name = "cursor";
-            riverGroup.add(cursor);
-
-            // mode: ENTROPY
-            entropyGroup = new THREE.Group();
-            const pCount = 2000;
-            const pGeo = new THREE.BufferGeometry();
-            const pPos = new Float32Array(pCount * 3);
-            const pOriginals = new Float32Array(pCount * 3);
-            for (let i = 0; i < pCount * 3; i++) {
-                const val = (Math.random() - 0.5) * 1.5;
-                pPos[i] = val;
-                pOriginals[i] = val;
-            }
-            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-            const pMat = new THREE.PointsMaterial({ color: 0xffaa00, size: 0.015, transparent: true, opacity: 0.8 });
-            const points = new THREE.Points(pGeo, pMat);
-            points.name = "entropyPoints";
-            points.userData.originals = pOriginals;
-            entropyGroup.add(points);
-
-            // mode: EXPANSION
-            expansionGroup = new THREE.Group();
-            const mainSphere = new THREE.Mesh(
-                new THREE.SphereGeometry(1, 32, 24),
-                new THREE.MeshBasicMaterial({ color: 0x00ffff, wireframe: true, transparent: true, opacity: 0.15 })
-            );
-            expansionGroup.add(mainSphere);
-            for (let i = 0; i < 60; i++) {
-                const gal = new THREE.Mesh(new THREE.SphereGeometry(0.04), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-                const theta = Math.random() * Math.PI * 2;
-                const phi = Math.random() * Math.PI;
-                gal.userData.pos = new THREE.Vector3(
-                    Math.sin(phi) * Math.cos(theta),
-                    Math.sin(phi) * Math.sin(theta),
-                    Math.cos(phi)
-                );
-                gal.position.copy(gal.userData.pos);
-                expansionGroup.add(gal);
-            }
-        }
-
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
-
-            let activeGroup;
-            if (currentMode === 'loaf') activeGroup = loafGroup;
-            else if (currentMode === 'river') activeGroup = riverGroup;
-            else if (currentMode === 'entropy') activeGroup = entropyGroup;
-            else if (currentMode === 'expansion') activeGroup = expansionGroup;
-
-            if (activeGroup) {
-                activeGroup.position.y = 0.8;
-                if (window.globalDrag) {
-                    activeGroup.rotation.y = window.globalDrag.rotationY;
-                    activeGroup.rotation.x = window.globalDrag.rotationX;
+            scene.children.slice().forEach(c => {
+                if (c.type === "Group") {
+                    disposeThreeGroup(c);
+                    scene.remove(c);
                 }
-                scene.add(activeGroup);
+            });
+
+            activeGroup = new THREE.Group();
+            activeGroup.position.y = 0.8;
+
+            if (currentMode === 'loaf') {
+                const sliceGeo = new THREE.BoxGeometry(2.5, 1.5, 0.02);
+                for (let i = 0; i < 10; i++) {
+                    const isNow = i === 5;
+                    const mat = new THREE.MeshPhongMaterial({
+                        color: isNow ? 0x00ffff : 0x004466,
+                        transparent: true,
+                        opacity: isNow ? 0.35 : 0.05,
+                        wireframe: !isNow,
+                        emissive: isNow ? 0x00ffff : 0x000000,
+                        emissiveIntensity: isNow ? 0.5 : 0
+                    });
+                    const slice = new THREE.Mesh(sliceGeo, mat);
+                    slice.position.z = (i - 5) * 0.3;
+                    if (isNow) slice.name = "nowSlice";
+                    activeGroup.add(slice);
+                }
+            } else if (currentMode === 'river') {
+                const riverGrid = new THREE.GridHelper(20, 40, 0x00ffff, 0x222222);
+                riverGrid.rotation.x = Math.PI / 2;
+                activeGroup.add(riverGrid);
+                const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+                cursor.name = "cursor";
+                activeGroup.add(cursor);
+            } else if (currentMode === 'entropy') {
+                const pCount = 2000;
+                const pGeo = new THREE.BufferGeometry();
+                const pPos = new Float32Array(pCount * 3);
+                const pOriginals = new Float32Array(pCount * 3);
+                for (let i = 0; i < pCount * 3; i++) {
+                    const val = (Math.random() - 0.5) * 1.5;
+                    pPos[i] = val;
+                    pOriginals[i] = val;
+                }
+                pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+                const pMat = new THREE.PointsMaterial({
+                    color: 0xffaa00,
+                    size: 0.04,
+                    map: getGlowSpriteTexture(),
+                    transparent: true,
+                    opacity: 0.85,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+                const points = new THREE.Points(pGeo, pMat);
+                points.name = "entropyPoints";
+                points.userData.originals = pOriginals;
+                activeGroup.add(points);
+            } else if (currentMode === 'expansion') {
+                const mainSphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(1, 32, 24),
+                    new THREE.MeshBasicMaterial({ color: 0x00ffff, wireframe: true, transparent: true, opacity: 0.15 })
+                );
+                mainSphere.name = "metric_sphere";
+                activeGroup.add(mainSphere);
+                const galGeo = new THREE.SphereGeometry(0.04, 8, 8);
+                const galMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                for (let i = 0; i < 60; i++) {
+                    const gal = new THREE.Mesh(galGeo, galMat);
+                    const pt = randomSpherePoint(1);
+                    gal.userData.pos = new THREE.Vector3(pt.x, pt.y, pt.z);
+                    gal.position.copy(gal.userData.pos);
+                    activeGroup.add(gal);
+                }
             }
+
+            if (window.globalDrag) {
+                activeGroup.rotation.y = window.globalDrag.rotationY;
+                activeGroup.rotation.x = window.globalDrag.rotationX;
+            }
+            scene.add(activeGroup);
+
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateTheoryHeader(theories[mode].name, theories[mode].description);
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
@@ -384,34 +389,42 @@
             updateParamDisplay();
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            time += 0.01 * timeScale;
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
             // Interaction State
             targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const prevZoom = smoothedZoom;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 5 / smoothedZoom;
-
-            // Sync Slider
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
-
-            const activeGroup = scene.children.find(c => c.type === "Group");
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
+            }
 
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            time += dt;
+
+            if (activeGroup) {
                 if (currentMode === 'loaf') {
                     const now = activeGroup.getObjectByName("nowSlice");
                     if (now) {
-                        now.rotation.y = p1 * 1.6; // Tilt
+                        // Simultaneity slice tilt angle θ = atan(β) strictly < 45° inside light cone
+                        const beta = Math.max(-0.9, Math.min(0.9, p1));
+                        now.rotation.y = Math.atan(beta);
                         now.position.z = Math.sin(time) * 1.5; // Flow
                     }
                 } else if (currentMode === 'river') {
@@ -422,19 +435,15 @@
                     }
                 } else if (currentMode === 'entropy') {
                     const points = activeGroup.getObjectByName("entropyPoints");
-                    if (points) {
+                    if (points && dt > 0) {
                         const pos = points.geometry.attributes.position.array;
                         const orig = points.userData.originals;
-                        // Accumulating random walk, not a fixed-amplitude re-jitter
-                        // around the start point — displacement genuinely grows
-                        // over time (irreversible diffusion) instead of being
-                        // static noise that never actually decays from order.
                         if (!points.userData.disp) points.userData.disp = new Float32Array(pos.length);
                         const disp = points.userData.disp;
-                        const rate = p1 * 0.4;
+                        const rate = p1 * 0.4 * timeScale;
                         for (let i = 0; i < pos.length; i++) {
                             disp[i] += (Math.random() - 0.5) * rate;
-                            disp[i] = Math.max(-6, Math.min(6, disp[i])); // saturate, don't reset
+                            disp[i] = Math.max(-6, Math.min(6, disp[i]));
                             pos[i] = orig[i] + disp[i];
                         }
                         points.geometry.attributes.position.needsUpdate = true;
@@ -443,8 +452,8 @@
                     const scale = 1 + p1 * 5;
                     activeGroup.children.forEach(child => {
                         if (child.userData.pos) {
+                            // Bound galaxies stay at constant physical size (1,1,1) as space expands
                             child.position.copy(child.userData.pos).multiplyScalar(scale);
-                            child.scale.set(1 / scale, 1 / scale, 1 / scale);
                         } else {
                             child.scale.set(scale, scale, scale);
                         }

@@ -6,17 +6,20 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Space-Time | Relativistic Manifolds</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
     <style>
         html,
         body {
             background: #000 !important;
         }
     </style>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -136,6 +139,7 @@
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('spacetime');
@@ -144,6 +148,7 @@
         let activeGroup;
         let p1 = 0.8, timeScale = 1.0, time = 0;
         let smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
             'block-universe': {
@@ -162,8 +167,8 @@
                 contextNote: 'Past, present, and future exist simultaneously — your Now is merely a cross-sectional slice.',
                 relevance: 'Physics treats the future as just another place in space—it is already there, waiting for you to arrive.',
                 sources: [
-                    'Riemann, B. (1854). On the Hypotheses which lie at the Bases of Geometry.',
-                    'Einstein, A. (1915). The Field Equations of Gravitation.'
+                    'Minkowski, H. (1908). Space and Time (Raum und Zeit).',
+                    'Putnam, H. (1967). Time and Physical Geometry. Journal of Philosophy, 64(8), 240-247.'
                 ]
             },
             'light-cone': {
@@ -238,7 +243,7 @@
                     { term: 'Path Invariant', definition: 'The length of a worldline through 4D space.' }
                 ],
                 physics: 'Waveism: The traveler cuts across cosmic phase-lines, returning with a permanent lag in internal frequency.',
-                sliderConfig: { label: 'Trip Duration', min: 0, max: 100, step: 1, default: 50, units: ' yr', decimals: 0 },
+                sliderConfig: { label: 'Peak Velocity (β)', min: 0, max: 99, step: 1, default: 75, units: '% c', decimals: 0 },
                 contextNote: 'The traveler accelerates and returns younger — a tangible phase-offset in aging.',
                 relevance: 'If you travel fast enough, you can outlive everyone you know. Interpretation implies time travel to the future is physically possible.',
                 sources: [
@@ -332,10 +337,7 @@
             camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
             camera.position.set(0, 0, 50);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             const ambientLight = new THREE.AmbientLight(0x444444, 1.5);
             scene.add(ambientLight);
@@ -347,15 +349,15 @@
             createStarField(scene); // Add 3D Starfield
 
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v / 100; updateParamDisplay(); },
+                onChange: v => { p1 = v / 100; updateParamDisplay(); needsFrame = true; },
                 formatter: v => (v / 100).toFixed(2) + 'c'
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; },
+                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -367,20 +369,26 @@
             const zoomControl = initZoomHandler(renderer.domElement, { initialZoom: 0.7 });
             window.zoomControl = zoomControl;
 
-            renderer.domElement.addEventListener('mouseup', (e) => {
+            renderer.domElement.addEventListener('mouseup', () => {
                 if (window.clickPrevented) { window.clickPrevented = false; return; }
                 drag.autoRotate = !drag.autoRotate;
+                needsFrame = true;
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
             switchMode('block-universe');
-            animate(drag, zoomControl);
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
@@ -406,19 +414,33 @@
 
         function setupGraphics() { }
 
+        function lightConeWorldlinePos(ty) {
+            // Strictly timelike (|dx/dy| <= 0.42, |dz/dy| <= 0.35 -> slope <= 0.55 < c=1) passing through origin (0,0,0)
+            return {
+                x: Math.sin(ty * 0.12) * 3.5,
+                z: (1 - Math.cos(ty * 0.1)) * 3.5
+            };
+        }
+
         function updateParamDisplay() {
             const valEl = document.getElementById('param1-value');
             if (currentMode === 'light-cone') valEl.innerText = "Slice: " + p1.toFixed(2);
+            else if (currentMode === 'block-universe') valEl.innerText = "Slice: " + (p1 * 100).toFixed(0) + "%";
+            else if (currentMode === 'causal-net') valEl.innerText = "Jitter: " + p1.toFixed(2);
             else if (currentMode === 'gravity') valEl.innerText = "Mass: " + (p1 * 10).toFixed(1) + "M";
             else if (currentMode === 'dilation') valEl.innerText = "β: " + p1.toFixed(2) + "c";
             else if (currentMode === 'twin') valEl.innerText = "Max β: " + p1.toFixed(2) + "c";
             else if (currentMode === 'einstein-sr') valEl.innerText = "β: " + p1.toFixed(2) + "c";
             else if (currentMode === 'event-horizon') valEl.innerText = (p1 * 50).toFixed(0) + " M☉";
+            else if (currentMode === 'time-spiral') valEl.innerText = "Pitch: " + (0.4 + p1 * 1.6).toFixed(2) + "×";
         }
 
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
+            if (activeGroup) {
+                scene.remove(activeGroup);
+                disposeThreeGroup(activeGroup);
+            }
 
             activeGroup = new THREE.Group();
             activeGroup.position.y = 0;
@@ -470,10 +492,12 @@
                 rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPos, 3));
                 rayGeo.setAttribute('color', new THREE.BufferAttribute(rayColors, 3));
                 const rayMat = new THREE.PointsMaterial({
-                    size: 0.2,
+                    size: 0.4,
+                    map: getGlowSpriteTexture(),
+                    depthWrite: false,
                     vertexColors: true,
                     transparent: true,
-                    opacity: 0.6,
+                    opacity: 0.75,
                     blending: THREE.AdditiveBlending
                 });
                 const rayPoints = new THREE.Points(rayGeo, rayMat);
@@ -550,14 +574,13 @@
                 const wlPoints = [];
                 const wlEchoes = new THREE.Group();
                 wlEchoes.name = "temporal_echoes";
-                for (let i = 0; i <= 50; i++) {
-                    const ty = (i / 50) * h - h / 2;
-                    const tx = Math.sin(ty * 0.1) * (h * 0.15) + Math.cos(ty * 0.05) * 5;
-                    const tz = Math.cos(ty * 0.2) * 8;
-                    const p = new THREE.Vector3(tx, ty, tz);
+                for (let i = 0; i <= 80; i++) {
+                    const ty = (i / 80 - 0.5) * h * 2;
+                    const wp = lightConeWorldlinePos(ty);
+                    const p = new THREE.Vector3(wp.x, ty, wp.z);
                     wlPoints.push(p);
 
-                    if (i % 5 === 0) {
+                    if (i % 8 === 0) {
                         const echo = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfeeb2c, transparent: true, opacity: 0.3 }));
                         echo.position.copy(p);
                         wlEchoes.add(echo);
@@ -704,11 +727,12 @@
                 const bhGroup = new THREE.Group();
                 bhGroup.name = "singularity";
 
-                // 1. The Event Horizon (Dark Core)
+                // 1. The Event Horizon (Dark Core, r_s = 3 at p1 = 0.5)
                 const core = new THREE.Mesh(
                     new THREE.SphereGeometry(3, 64, 64),
                     new THREE.MeshBasicMaterial({ color: 0x000000 })
                 );
+                core.name = "event_horizon_core";
                 bhGroup.add(core);
 
                 // 2. Gravitational Lensing Halo (The "Vertical" Ring)
@@ -728,12 +752,12 @@
                 photonSphere.name = "photon_sphere";
                 bhGroup.add(photonSphere);
 
-                // 3. Multi-Layer Accretion Disk (Horizontal)
+                // 3. Multi-Layer Accretion Disk (Horizontal, inner edge at Schwarzschild ISCO = 3 × r_s = 9)
                 const diskGroup = new THREE.Group();
                 diskGroup.name = "accretion_group";
                 for (let i = 0; i < 4; i++) {
                     const disk = new THREE.Mesh(
-                        new THREE.TorusGeometry(7 + i * 3, 0.4 - i * 0.08, 16, 100),
+                        new THREE.TorusGeometry(9 + i * 3, 0.4 - i * 0.08, 16, 100),
                         new THREE.MeshBasicMaterial({
                             color: i === 0 ? 0xffbb00 : 0xff3300,
                             transparent: true,
@@ -766,7 +790,7 @@
                     pSpeeds[i] = 0.5 + Math.random();
                 }
                 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-                const pMat = new THREE.PointsMaterial({ color: 0xffaa00, size: 0.3, transparent: true, blending: THREE.AdditiveBlending });
+                const pMat = new THREE.PointsMaterial({ color: 0xffaa00, size: 0.55, map: getGlowSpriteTexture(), depthWrite: false, transparent: true, blending: THREE.AdditiveBlending });
                 const particles = new THREE.Points(pGeo, pMat);
                 particles.name = "infall_particles";
                 particles.userData.speeds = pSpeeds;
@@ -918,7 +942,7 @@
                 const pGeo = new THREE.BufferGeometry();
                 const pPos = new Float32Array(300 * 3);
                 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-                const pMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending });
+                const pMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.65, map: getGlowSpriteTexture(), depthWrite: false, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
                 const pts = new THREE.Points(pGeo, pMat);
                 pts.name = "spiral_particles";
                 spiralGroup.add(pts);
@@ -933,16 +957,18 @@
             }
 
             scene.add(activeGroup);
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateTheoryHeader(theories[mode].name, theories[mode].description);
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
             updateSliderConfig(theories[mode]);
             updateContextNote(theories[mode].contextNote);
             updateParamDisplay();
+            updateSim(0);
         }
 
-        function updateSim() {
-            const dt = 0.01 * timeScale;
+        function updateSim(dt = 0) {
             time += dt;
 
             if (currentMode === 'block-universe') {
@@ -980,31 +1006,38 @@
                 const singularity = activeGroup.getObjectByName("singularity");
                 if (singularity) {
                     const mass = p1 * 50;
+                    const mScale = 0.5 + p1;
+                    const core = singularity.getObjectByName("event_horizon_core");
+                    const photonSphere = singularity.getObjectByName("photon_sphere");
                     const disco = singularity.getObjectByName("accretion_group");
                     const halo = singularity.getObjectByName("lensing_halo");
                     const particles = singularity.getObjectByName("infall_particles");
                     const grid = singularity.getObjectByName("warped_grid");
 
+                    if (core) core.scale.setScalar(mScale);
+                    if (photonSphere) photonSphere.scale.setScalar(mScale);
+
                     if (disco) {
+                        disco.scale.setScalar(mScale);
                         disco.children.forEach((layer, i) => {
-                            layer.rotation.z += 0.02 * layer.userData.speed * (p1 + 0.5);
-                            layer.scale.setScalar(1 + Math.sin(time * 2 + i) * 0.05);
+                            if (dt > 0) layer.rotation.z += 0.02 * layer.userData.speed * (p1 + 0.5);
                         });
                     }
 
                     if (halo) {
                         halo.rotation.y = time * 0.5;
                         halo.rotation.x = Math.sin(time * 0.3) * 0.2;
-                        halo.scale.setScalar(1 + Math.cos(time) * 0.02);
+                        halo.scale.setScalar(mScale * (1 + Math.cos(time) * 0.02));
                     }
 
                     if (particles) {
                         const pos = particles.geometry.attributes.position;
                         const speeds = particles.userData.speeds;
+                        const rHorizon = 3 * mScale;
                         for (let i = 0; i < pos.count; i++) {
                             const angle = time * speeds[i] + i;
-                            const r = 25 - ((time * 10 * speeds[i] + i * 5) % 22);
-                            if (r < 3) { // Reset if too close to center
+                            const r = (25 * mScale) - ((time * 10 * speeds[i] + i * 5) % (22 * mScale));
+                            if (r < rHorizon) {
                                 pos.setXYZ(i, 0, 0, 0);
                             } else {
                                 pos.setXYZ(i, Math.cos(angle) * r, Math.sin(time * 0.1) * 2, Math.sin(angle) * r);
@@ -1038,9 +1071,10 @@
                 if (lattice) lattice.position.y = ty;
 
                 if (core) {
+                    const wp = lightConeWorldlinePos(ty);
                     core.position.y = ty;
-                    core.position.x = Math.sin(ty * 0.1) * (h * 0.15) + Math.cos(ty * 0.05) * 5;
-                    core.position.z = Math.cos(ty * 0.2) * 8;
+                    core.position.x = wp.x;
+                    core.position.z = wp.z;
                     core.scale.setScalar(1 + Math.sin(time * 5) * 0.1);
                     core.children[0].material.emissiveIntensity = 2 + Math.sin(time * 10);
                 }
@@ -1079,10 +1113,11 @@
             } else if (currentMode === 'time-spiral') {
                 const spiral = activeGroup.getObjectByName("time_helix");
                 const pts = activeGroup.getObjectByName("spiral_particles");
+                const pitchScale = 0.4 + p1 * 1.6;
                 if (spiral) {
                     spiral.rotation.y = time * 0.5;
                     const s = 1 + Math.sin(time * 0.5) * 0.1;
-                    spiral.scale.set(s, 1, s);
+                    spiral.scale.set(s, pitchScale, s);
                 }
                 if (pts) {
                     const pos = pts.geometry.attributes.position.array;
@@ -1092,7 +1127,7 @@
                         const r = 10 + Math.sin(t * 0.1) * 2;
                         const noise = (Math.random() - 0.5) * 1.5;
                         pos[i * 3] = Math.cos(t) * (r + noise);
-                        pos[i * 3 + 1] = t - 30;
+                        pos[i * 3 + 1] = (t - 30) * pitchScale;
                         pos[i * 3 + 2] = Math.sin(t) * (r + noise);
                     }
                     pts.geometry.attributes.position.needsUpdate = true;
@@ -1126,45 +1161,33 @@
 
                 if (traveler) {
                     // Lorentz Contraction: Object shortens in the direction of motion (X-axis)
-                    // We simulate travel on X, so it flattens.
                     const stretch = 1 / gamma;
                     traveler.scale.x = stretch;
-                    // Wobble along the SAME axis as the contraction (X) — motion
-                    // and the contraction it causes must share a direction.
-                    traveler.position.x = Math.sin(time * 10 * beta) * beta;
+                    // Oscillate along X around its base separation x = 15
+                    traveler.position.x = 15 + Math.sin(time * 10 * beta) * (beta * 1.5);
                 }
             } else if (currentMode === 'twin') {
-                const beta = p1; // peak speed (traveler is at rest at turnaround)
+                const beta = Math.min(0.99, p1);
                 const cRest = activeGroup.getObjectByName("observer_hand");
                 const cMov = activeGroup.getObjectByName("traveller_hand");
                 const traveler = activeGroup.getObjectByName("traveller");
                 const observer = activeGroup.getObjectByName("observer");
 
-                // Instantaneous speed for x = dist·sin(time) is v(t) = beta·cos(time)
-                // (max at t=0, zero at the turnaround) — NOT the constant peak beta.
-                const betaInst = beta * Math.cos(time);
+                // Round-trip departing from observer (x = -15) to turnaround (x = +15) and back:
+                // x(t) = -15 + (1 - cos(t)) * 15, instantaneous speed v(t) ∝ sin(t) (zero at x=-15 and x=+15, peak beta mid-leg)
+                const betaInst = beta * Math.sin(time);
                 const gammaInst = 1 / Math.sqrt(Math.max(0.001, 1 - betaInst * betaInst));
 
                 if (cRest) {
                     cRest.rotation.z = -time * 2;
                 }
                 if (!activeGroup.userData.travelerProperTime) activeGroup.userData.travelerProperTime = 0;
-                // Traveler's clock accumulates proper time dτ = dt/γ(t) — it runs
-                // at full rate at the turnaround (v=0) and slowest at peak speed,
-                // instead of a fixed γ applied for the whole trip regardless of
-                // where the traveler actually is in its speed cycle.
                 activeGroup.userData.travelerProperTime += dt / gammaInst;
                 if (cMov) {
                     cMov.rotation.z = -activeGroup.userData.travelerProperTime * 2;
                 }
                 if (traveler && observer) {
-                    const dist = 15;
-                    const travel = Math.sin(time) * dist;
-                    traveler.position.x = travel;
-                    // Lorentz contraction along the direction of motion (x):
-                    // length' = length × sqrt(1 - v²/c²), using the SAME
-                    // instantaneous speed as the clock above — was previously an
-                    // unrelated formula that saturated at 0.5 instead of → 0.
+                    traveler.position.x = -15 + (1 - Math.cos(time)) * 15;
                     traveler.scale.x = Math.sqrt(Math.max(0.001, 1 - betaInst * betaInst));
                 }
             } else if (currentMode === 'einstein-sr') {
@@ -1177,26 +1200,34 @@
             }
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            updateSim();
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
+            const prevZoom = smoothedZoom;
             const targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 80 / smoothedZoom;
-
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
             }
+
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            const forced = needsFrame;
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            if (dt > 0 || forced) updateSim(dt);
 
             renderer.render(scene, camera);
         }

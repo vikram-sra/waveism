@@ -6,11 +6,14 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Expansion | Cosmic Metric Manifold</title>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -125,6 +128,7 @@
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('expansion');
@@ -133,6 +137,7 @@
         let activeGroup;
         let p1 = 0.72, timeScale = 1.0, time = 0;
         let smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
             'hubble': {
@@ -189,7 +194,7 @@
                     { term: 'Anisotropy', definition: 'Tiny temperature fluctuations (1 part in 100,000) that reveal the early distribution of matter.' }
                 ],
                 physics: 'The CMB is the "Base Frequency" of the universe. It is the snapshot of the initial wave-conditions before gravitational collapse began to structure the cosmos.',
-                sliderConfig: { label: 'Temperature Scale', min: 0, max: 100, step: 1, default: 50, units: ' K', decimals: 2 },
+                sliderConfig: { label: 'Anisotropy Scale', min: 0, max: 100, step: 1, default: 50, units: '×', decimals: 2 },
                 contextNote: 'The oldest light in the universe — released when electrons first bound to protons 380,000 years after the Big Bang.',
                 relevance: 'The "baby picture" of the universe. Static on an old TV contains a small percentage of this ancient remnant heat.',
                 sources: [
@@ -223,12 +228,9 @@
         function init() {
             scene = new THREE.Scene();
             camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
-            camera.position.set(0, 0, 200);
+            camera.position.set(0, 0, 300);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             const ambientLight = new THREE.AmbientLight(0x444444, 2);
             scene.add(ambientLight);
@@ -239,15 +241,15 @@
             createStarField(scene); // Add global starfield
 
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v / 100; updateParamDisplay(); },
+                onChange: v => { p1 = v / 100; updateParamDisplay(); needsFrame = true; },
                 formatter: v => v.toFixed(2)
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; },
+                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -256,20 +258,26 @@
             const zoomControl = initZoomHandler(renderer.domElement, { initialZoom: 1.0 });
             window.zoomControl = zoomControl;
 
-            renderer.domElement.addEventListener('mouseup', (e) => {
+            renderer.domElement.addEventListener('mouseup', () => {
                 if (window.clickPrevented) { window.clickPrevented = false; return; }
                 drag.autoRotate = !drag.autoRotate;
+                needsFrame = true;
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
             switchMode('hubble');
-            animate(drag, zoomControl);
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
@@ -278,14 +286,17 @@
         function updateParamDisplay() {
             const valEl = document.getElementById('param1-value');
             if (currentMode === 'hubble') valEl.innerText = (p1 * 100).toFixed(0) + " km/s/Mpc";
-            else if (currentMode === 'redshift') valEl.innerText = "z = " + (p1 * 10).toFixed(1);
-            else if (currentMode === 'cmb') valEl.innerText = "Freq: " + (p1 * 100).toFixed(0);
+            else if (currentMode === 'redshift') valEl.innerText = "z = " + (p1 * 4).toFixed(2);
+            else if (currentMode === 'cmb') valEl.innerText = "Contrast: " + (0.5 + p1 * 1.5).toFixed(2) + "×";
             else if (currentMode === 'timeline') valEl.innerText = (p1 * 13.8).toFixed(1) + " Gyr";
         }
 
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
+            if (activeGroup) {
+                scene.remove(activeGroup);
+                disposeThreeGroup(activeGroup);
+            }
 
             activeGroup = new THREE.Group();
 
@@ -294,22 +305,18 @@
                 const mat = new THREE.MeshPhongMaterial({ color: 0x00ffaa, emissive: 0x006644 });
                 for (let i = 0; i < 300; i++) {
                     const m = new THREE.Mesh(geo, mat);
-                    m.position.set(
-                        (Math.random() - 0.5) * 200,
-                        (Math.random() - 0.5) * 200,
-                        (Math.random() - 0.5) * 200
-                    );
+                    const p = randomSpherePoint(Math.cbrt(Math.random()) * 100);
+                    m.position.set(p.x, p.y, p.z);
                     m.userData.basePos = m.position.clone();
+                    m.userData.cycleOffset = Math.random();
                     activeGroup.add(m);
                 }
+                activeGroup.userData.hubblePhase = 0;
             } else if (mode === 'redshift') {
-                // An actual oscillating wave along the propagation axis (x), so
-                // there is a wavelength to stretch. Previously this was a
-                // perfectly straight tube — scaling y/z only inflated its radius,
-                // never touching the wavelength at all.
-                const baseWavelength = 12;
+                // Oscillating wave along propagation axis (x); stays framed up to z=4 (stretch=5)
+                const baseWavelength = 8;
                 const wavePts = [];
-                for (let x = -100; x <= 100; x += 2) {
+                for (let x = -40; x <= 40; x += 1) {
                     wavePts.push(new THREE.Vector3(x, Math.sin((x / baseWavelength) * Math.PI * 2) * 6, 0));
                 }
                 const curve = new THREE.CatmullRomCurve3(wavePts);
@@ -334,13 +341,13 @@
                 const pos = new Float32Array(count * 3);
                 const cols = new Float32Array(count * 3);
                 for (let i = 0; i < count; i++) {
-                    const r = 100;
-                    const phi = Math.random() * Math.PI;
-                    const theta = Math.random() * Math.PI * 2;
-                    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-                    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-                    pos[i * 3 + 2] = r * Math.cos(phi);
+                    const p = randomSpherePoint(100);
+                    pos[i * 3] = p.x;
+                    pos[i * 3 + 1] = p.y;
+                    pos[i * 3 + 2] = p.z;
 
+                    const phi = Math.acos(p.z / 100);
+                    const theta = Math.atan2(p.y, p.x);
                     const noise = Math.sin(phi * 5) * Math.cos(theta * 5);
                     cols[i * 3] = noise > 0 ? 1 : 0.2;
                     cols[i * 3 + 1] = 0.5;
@@ -348,7 +355,14 @@
                 }
                 cloudGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
                 cloudGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-                const points = new THREE.Points(cloudGeo, new THREE.PointsMaterial({ size: 1, vertexColors: true }));
+                const points = new THREE.Points(cloudGeo, new THREE.PointsMaterial({
+                    size: 1.8,
+                    map: getGlowSpriteTexture(),
+                    depthWrite: false,
+                    transparent: true,
+                    vertexColors: true
+                }));
+                points.name = "cmb_points";
                 activeGroup.add(points);
             } else if (mode === 'timeline') {
                 const coneGeo = new THREE.CylinderGeometry(100, 0.1, 200, 32, 1, true);
@@ -360,13 +374,20 @@
                     wireframe: true
                 });
                 const cone = new THREE.Mesh(coneGeo, coneMat);
-                cone.rotation.x = -Math.PI / 2;
+                // Rotate +pi/2 around X so radiusTop=100 sits at +Z (present) and apex r=0.1 at -Z (Big Bang)
+                cone.rotation.x = Math.PI / 2;
                 activeGroup.add(cone);
 
                 const nowLabel = new THREE.Mesh(new THREE.TorusGeometry(100, 0.5, 16, 100), new THREE.MeshBasicMaterial({ color: 0x00ffaa }));
-                nowLabel.rotation.x = -Math.PI / 2;
                 nowLabel.position.z = 100;
                 activeGroup.add(nowLabel);
+
+                const epochRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(1, 0.7, 16, 64),
+                    new THREE.MeshBasicMaterial({ color: 0xfeeb2c, transparent: true, opacity: 0.85 })
+                );
+                epochRing.name = "epoch_ring";
+                activeGroup.add(epochRing);
             }
 
             if (window.globalDrag) {
@@ -375,68 +396,87 @@
             }
 
             scene.add(activeGroup);
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateTheoryHeader(theories[mode].name, theories[mode].description);
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
             updateSliderConfig(theories[mode]);
             updateContextNote(theories[mode].contextNote);
             updateParamDisplay();
+            updateSim(0);
         }
 
-        function updateSim() {
-            const dt = 0.01 * timeScale;
+        function updateSim(dt = 0) {
             time += dt;
 
             if (currentMode === 'hubble') {
-                const scale = 1 + (time * p1 * 0.1);
+                activeGroup.userData.hubblePhase = (activeGroup.userData.hubblePhase || 0) + dt * (0.1 + p1 * 0.5);
+                const hp = activeGroup.userData.hubblePhase;
+                const minScale = 0.15, maxScale = 2.5;
+                const ratio = maxScale / minScale;
                 activeGroup.children.forEach(m => {
                     if (m.userData.basePos) {
+                        const phase = (m.userData.cycleOffset + hp) % 1;
+                        const scale = minScale * Math.pow(ratio, phase);
                         m.position.copy(m.userData.basePos).multiplyScalar(scale);
-                        if (m.position.length() > 300) {
-                            m.position.copy(m.userData.basePos).multiplyScalar(0.1);
-                        }
                     }
                 });
             } else if (currentMode === 'redshift') {
                 const wave = activeGroup.getObjectByName("wave");
                 if (wave) {
-                    // Stretch ALONG the propagation axis (x) — 1+z = a_obs/a_emit
-                    // lengthens the wavelength itself, not the tube's cross-section.
-                    const stretch = 1 + (p1 * 2);
+                    const z = p1 * 4;
+                    const stretch = 1 + z;
                     wave.scale.set(stretch, 1, 1);
-                    // Redward color shift as the stretch grows.
                     const t = Math.min(1, p1);
                     wave.material.color.setRGB(t, (1 - t) * 1.0, (1 - t) * 0.67);
                     wave.material.emissive.setRGB(t * 0.4, (1 - t) * 0.27, (1 - t) * 0.2);
                     wave.rotation.x += dt;
                 }
             } else if (currentMode === 'cmb') {
+                const pts = activeGroup.getObjectByName("cmb_points");
+                if (pts) pts.material.size = 1.0 + p1 * 2.5;
                 activeGroup.rotation.y += dt * 0.2;
             } else if (currentMode === 'timeline') {
-                // Pulse along timeline
+                const ring = activeGroup.getObjectByName("epoch_ring");
+                if (ring) {
+                    const zPos = (p1 - 0.5) * 200;
+                    const r = Math.max(1, p1 * 100);
+                    const pulse = 1 + Math.sin(time * 3) * 0.02;
+                    ring.position.z = zPos;
+                    ring.scale.set(r * pulse, r * pulse, 1);
+                }
             }
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            updateSim();
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
+            const prevZoom = smoothedZoom;
             const targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 300 / smoothedZoom;
-
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
             }
+
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            const forced = needsFrame;
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            if (dt > 0 || forced) updateSim(dt);
 
             renderer.render(scene, camera);
         }

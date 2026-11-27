@@ -181,26 +181,31 @@ class HamiltonianSystem {
     }
 
     computeCoulombForces() {
-        // All-pairs repulsion: F = k * charge / r^2, where "charge" is an
-        // effective coupling built from node size and information content
-        // (not a literal product of two independent charges).
-        for (let i = 0; i < this.nodes.length; i++) {
-            for (let j = i + 1; j < this.nodes.length; j++) {
-                const nodeA = this.nodes[i];
+        // All-pairs Plummer-softened 1/r² repulsion:
+        // F = k * charge * Δr / (r² + ε)^(3/2) = -∇(k * charge / √(r² + ε)).
+        const n = this.nodes.length;
+        for (let i = 0; i < n; i++) {
+            const nodeA = this.nodes[i];
+            for (let j = i + 1; j < n; j++) {
                 const nodeB = this.nodes[j];
 
-                const delta = nodeA.position.subtract(nodeB.position);
-                const distSq = delta.magnitude() ** 2 + this.epsilon;
-                const dist = Math.sqrt(distSq);
+                const dx = nodeA.position.x - nodeB.position.x;
+                const dy = nodeA.position.y - nodeB.position.y;
+                const dz = nodeA.position.z - nodeB.position.z;
+                const distSq = dx * dx + dy * dy + dz * dz + this.epsilon;
+                const invDist3 = 1 / (distSq * Math.sqrt(distSq));
 
-                const charge = this.pairCharge(nodeA, nodeB);
-                const forceMagnitude = (this.k_coulomb * charge) / distSq;
+                const coeff = this.k_coulomb * this.pairCharge(nodeA, nodeB) * invDist3;
+                const fx = dx * coeff;
+                const fy = dy * coeff;
+                const fz = dz * coeff;
 
-                const forceDir = delta.normalize();
-                const force = forceDir.multiply(forceMagnitude);
-
-                nodeA.applyForce(force);
-                nodeB.applyForce(force.multiply(-1));
+                nodeA.force.x += fx;
+                nodeA.force.y += fy;
+                nodeA.force.z += fz;
+                nodeB.force.x -= fx;
+                nodeB.force.y -= fy;
+                nodeB.force.z -= fz;
             }
         }
     }
@@ -208,35 +213,40 @@ class HamiltonianSystem {
     computeSpringForces() {
         // Hooke's law for connected nodes: F = -k * (|r| - r0) * r̂
         this.links.forEach(link => {
-            const delta = link.target.position.subtract(link.source.position);
-            const dist = delta.magnitude();
+            const dx = link.target.position.x - link.source.position.x;
+            const dy = link.target.position.y - link.source.position.y;
+            const dz = link.target.position.z - link.source.position.z;
+            const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (dist < 0.1) return; // Prevent singularity
 
             const displacement = dist - link.restLength;
-            const forceMagnitude = link.stiffness * displacement;
+            const coeff = (link.stiffness * displacement) / dist;
+            const fx = dx * coeff;
+            const fy = dy * coeff;
+            const fz = dz * coeff;
 
-            const forceDir = delta.normalize();
-            const force = forceDir.multiply(forceMagnitude);
-
-            link.source.applyForce(force);
-            link.target.applyForce(force.multiply(-1));
+            link.source.force.x += fx;
+            link.source.force.y += fy;
+            link.source.force.z += fz;
+            link.target.force.x -= fx;
+            link.target.force.y -= fy;
+            link.target.force.z -= fz;
         });
     }
 
     computeCentralGravity(strength = 0.01) {
-        // Harmonic potential centered at the origin: F = -k·r (linear in
-        // distance, V = ½k·r² — genuinely "weaker near center" since F→0 as
-        // r→0, with no extra scaling needed). Distance is capped at 300 so
-        // far-flung outliers get a bounded restoring force instead of one that
-        // keeps growing — previously the cap was multiplied into the strength
-        // AND then multiplied by r again, giving F ∝ r² instead of ∝ r.
+        // Harmonic well for r ≤ 300 (F = -k m r) tapering to constant radial
+        // pull for r > 300 (F = -k m · 300 · r̂), matching V_gravity below.
         this.nodes.forEach(node => {
             const distFromCenter = node.position.magnitude();
-            if (distFromCenter < 1) return;
+            if (distFromCenter < 1e-6) return;
 
-            const cappedDist = Math.min(distFromCenter, 300);
-            const force = node.position.normalize().multiply(-strength * node.mass * cappedDist);
-            node.applyForce(force);
+            const scale = distFromCenter <= 300
+                ? -strength * node.mass
+                : (-strength * node.mass * 300) / distFromCenter;
+            node.force.x += node.position.x * scale;
+            node.force.y += node.position.y * scale;
+            node.force.z += node.position.z * scale;
         });
     }
 
@@ -318,10 +328,14 @@ class HamiltonianSystem {
         // than the force it's supposed to be the potential of).
         let V_coulomb = 0;
         for (let i = 0; i < this.nodes.length; i++) {
+            const posA = this.nodes[i].position;
             for (let j = i + 1; j < this.nodes.length; j++) {
-                const dist = this.nodes[i].position.distanceTo(this.nodes[j].position);
+                const posB = this.nodes[j].position;
+                const dx = posA.x - posB.x;
+                const dy = posA.y - posB.y;
+                const dz = posA.z - posB.z;
                 const charge = this.pairCharge(this.nodes[i], this.nodes[j]);
-                V_coulomb += this.k_coulomb * charge / (dist + this.epsilon);
+                V_coulomb += (this.k_coulomb * charge) / Math.sqrt(dx * dx + dy * dy + dz * dz + this.epsilon);
             }
         }
 
@@ -332,11 +346,15 @@ class HamiltonianSystem {
             V_spring += 0.5 * link.stiffness * displacement ** 2;
         });
 
-        // V = ½k·r² for the capped-radius harmonic well in computeCentralGravity.
+        // V matching computeCentralGravity: quadratic inside r=300, linear outside.
         let V_gravity = 0;
         this.nodes.forEach(node => {
-            const r = Math.min(node.position.magnitude(), 300);
-            V_gravity += 0.5 * this.lastGravityStrength * node.mass * r * r;
+            const r = node.position.magnitude();
+            if (r <= 300) {
+                V_gravity += 0.5 * this.lastGravityStrength * node.mass * r * r;
+            } else {
+                V_gravity += this.lastGravityStrength * node.mass * (0.5 * 300 * 300 + 300 * (r - 300));
+            }
         });
 
         // V = ½k·z² for the z-axis harmonic pull in computePlanarBias.

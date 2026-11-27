@@ -6,15 +6,13 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Epistemic Topology | The Unified Field</title>
 
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="../components/hamiltonian_physics.js"></script>
-    <script src="../components/physics_ontology.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
     <style>
         /* Epistemic Specific Overrides */
         body {
@@ -140,7 +138,7 @@
                 <p id="info-description"></p>
             </div>
             <div class="info-section">
-                <div class="info-section-title">Governing Physics</div>
+                <div class="info-section-title">Waveism Interconnect</div>
                 <p id="info-physics" style="font-family:'JetBrains Mono'; font-size:0.75rem; color:#00ffff;"></p>
             </div>
             <div id="info-quote-section" class="info-section"></div>
@@ -158,6 +156,9 @@
 
     <!-- Energy Monitor Panel (Removed original bulky popup) -->
 
+    <script src="../components/shared.js?v=6"></script>
+    <script src="../components/hamiltonian_physics.js"></script>
+    <script src="../components/physics_ontology.js"></script>
     <script>
         document.getElementById('nav-container').innerHTML = renderMainNav('wave_theory');
 
@@ -166,7 +167,10 @@
         let simTime = 0;
         let timeOffset = 0;
         let eqParam = 0.5;
-        const modeParams = { map: 0.5, qft: 0.5, pilot: 0.5, neural: 0.5, social: 0.5 };
+        const modeParams = { map: 0.5, qft: 0.5, pilot: 0.5, neural: 0.5, social: 0.5, reality: 0.3 };
+        let needsWaveRedraw = true;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let lastEnergyHudUpdate = 0;
 
         initGlobalStarField('background-stars');
 
@@ -384,19 +388,23 @@
             canvas = document.getElementById('wave-canvas');
             ctx = canvas.getContext('2d');
 
-            // Low-resolution canvas for MAXIMUM SPEED
+            // Low-resolution canvas for MAXIMUM SPEED (capped HiDPI for crispness)
             const rect = canvas.getBoundingClientRect();
-            canvas.width = rect.width;
-            canvas.height = rect.height;
-
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
             width = rect.width;
             height = rect.height;
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
             visualCenterY = height / 2;
 
             initCanvasResize(canvas, (w, h) => {
-                canvas.width = w;
-                canvas.height = h;
-                width = w; height = h; visualCenterY = h / 2;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                width = w;
+                height = h;
+                canvas.width = Math.round(w * dpr);
+                canvas.height = Math.round(h * dpr);
+                visualCenterY = h / 2;
+                needsWaveRedraw = true;
             });
 
             zoomHandler = initZoomHandler(canvas, {
@@ -441,12 +449,14 @@
                         draggedNode.position.z = Math.max(-2000, Math.min(2000, draggedNode.position.z));
                     }
 
-                    draggedNode.velocity = { x: 0, y: 0, z: 0 };
+                    draggedNode.velocity = new Vector3();
+                    needsWaveRedraw = true;
                 }
                 else if (isPanning) {
                     if (!isNaN(dx) && !isNaN(dy) && Math.abs(dx) < 500 && Math.abs(dy) < 500) {
                         panOffset.x += dx;
                         panOffset.y += dy;
+                        needsWaveRedraw = true;
                     }
                 }
 
@@ -483,6 +493,7 @@
 
             tSlider.addEventListener('input', e => {
                 timeOffset = parseFloat(e.target.value);
+                needsWaveRedraw = true;
 
                 if (Math.abs(timeOffset) < 0.5) {
                     tVal.innerText = 'NOW'; tVal.style.color = '#fff';
@@ -497,15 +508,17 @@
                 eqParam = e.target.value / 100;
                 modeParams[currentMode] = eqParam;
                 eVal.innerText = Math.round(eqParam * 100) + '%';
+                needsWaveRedraw = true;
             });
 
             zSlider.addEventListener('input', e => {
                 zoomLevel = e.target.value / 100;
                 if (zoomHandler) zoomHandler.zoom = zoomLevel;
                 zVal.innerText = zoomLevel.toFixed(1) + '×';
+                needsWaveRedraw = true;
             });
 
-            // Debug visualization keyboard controls
+            // Debug visualization keyboard controls ('g' avoids Zen Mode 'h' collision)
             document.addEventListener('keydown', (e) => {
                 if (e.key.toLowerCase() === 'f') {
                     showForceVectors = !showForceVectors;
@@ -517,25 +530,29 @@
                     console.log('Velocity field:', showVelocityField ? 'ON' : 'OFF');
                 }
 
-                if (e.key.toLowerCase() === 'h') {
+                if (e.key.toLowerCase() === 'g') {
                     showInfluenceField = !showInfluenceField;
                     console.log('Influence field:', showInfluenceField ? 'ON' : 'OFF');
                 }
             });
 
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsWaveRedraw = true; });
+            }
+
             switchMode('map');
-            animate();
+            createManagedLoop(animate);
         }
 
         function switchMode(mode) {
             modeParams[currentMode] = eqParam;
             currentMode = mode;
-            eqParam = modeParams[mode];
+            eqParam = modeParams[mode] !== undefined ? modeParams[mode] : 0.5;
             document.getElementById('eq-slider').value = eqParam * 100;
             document.getElementById('eq-val').innerText = Math.round(eqParam * 100) + '%';
 
             if (mode !== 'map') {
-                zoomLevel = (mode === 'qft') ? 0.5 : 0.5; // Global 0.5x standard
+                zoomLevel = 0.5; // Global 0.5x standard
                 if (zoomHandler) zoomHandler.zoom = zoomLevel;
                 document.getElementById('zoom-slider').value = zoomLevel * 100;
                 document.getElementById('zoom-value').innerText = zoomLevel.toFixed(1) + "×";
@@ -543,14 +560,13 @@
 
             const t = theories[mode] || {
                 name: mode, param: 'PARAM'
-            }
-
-                ;
+            };
             updateInfoPanel(t);
             updateInfoModalContent(t);
             updateSliderConfig(t);
             updateContextNote(t.contextNote);
-            document.getElementById('eq-name').innerText = t.param || 'PARAM';
+            document.getElementById('eq-name').innerText = (t.sliderConfig && t.sliderConfig.label) || t.param || 'PARAM';
+            needsWaveRedraw = true;
 
             if (mode === 'map') {
                 canvas.style.opacity = '1';
@@ -559,7 +575,7 @@
 
             else {
                 canvas.style.opacity = '1';
-                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 ctx.fillStyle = '#000';
                 ctx.fillRect(0, 0, width, height);
                 // Reset unique states
@@ -855,10 +871,9 @@
 
 
         // ============ ENERGY VISUALIZATION ============
-        function updateEnergyDisplay() {
+        function updateEnergyDisplay(force = false) {
             if (!map3DState || !map3DState.hamiltonian) return;
 
-            const ham = map3DState.hamiltonian;
             const panel = document.getElementById('mini-physics-monitor');
             if (!panel) return;
 
@@ -868,7 +883,11 @@
             }
             panel.style.display = 'flex';
 
-            // Update numerical values
+            const now = performance.now();
+            if (!force && now - lastEnergyHudUpdate < 100) return;
+            lastEnergyHudUpdate = now;
+
+            const ham = map3DState.hamiltonian;
             document.getElementById('kinetic-energy').textContent = ham.kineticEnergy.toFixed(2);
             document.getElementById('potential-energy').textContent = ham.potentialEnergy.toFixed(2);
             document.getElementById('total-energy').textContent = ham.totalEnergy.toFixed(2);
@@ -876,35 +895,36 @@
             const driftElement = document.getElementById('energy-drift');
             driftElement.textContent = drift + '%';
             driftElement.style.color = parseFloat(drift) > 1 ? '#ff4466' : '#00ff00';
-
-            // Trace graph removed for non-intrusive look
         }
 
         // ============ 3D ENGINE ============
         function animate() {
-            requestAnimationFrame(animate);
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             if (rotationHandler) {
                 rotationHandler.update();
             }
 
             if (zoomHandler) {
-                zoomLevel = zoomHandler.zoom;
-                const slider = document.getElementById('zoom-slider');
-                if (slider) slider.value = zoomLevel * 100;
-                const val = document.getElementById('zoom-value');
-                if (val) val.innerText = zoomLevel.toFixed(1) + '×';
+                if (Math.abs(zoomHandler.zoom - zoomLevel) > 1e-4) {
+                    zoomLevel = zoomHandler.zoom;
+                    needsWaveRedraw = true;
+                }
+                syncZoomUI(zoomLevel);
             }
 
-            width = canvas.width;
-            height = canvas.height;
+            if (isPaused && !needsWaveRedraw && !(rotationHandler && rotationHandler.isDragging)) {
+                return;
+            }
+            needsWaveRedraw = false;
+
             visualCenterY = height / 2;
 
             if (isNaN(simTime)) simTime = 0;
-            simTime += 0.01;
+            if (!isPaused) simTime += 0.01;
             const t = simTime + timeOffset;
 
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.globalCompositeOperation = 'source-over';
             ctx.globalAlpha = 1.0;
 
@@ -929,17 +949,17 @@
             ctx.translate(width / 2 + panOffset.x, visualCenterY + panOffset.y);
 
             if (currentMode === 'map') {
-                // Update physics at 30fps for better performance, render at 60fps  
+                // Update physics at 30fps for better performance, render at 60fps
                 if (!window.lastPhysicsUpdate) window.lastPhysicsUpdate = 0;
                 const now = performance.now();
 
-                if (now - window.lastPhysicsUpdate > 33) {
+                if (!isPaused && now - window.lastPhysicsUpdate > 33) {
                     updateMap3D(0.033);
                     window.lastPhysicsUpdate = now;
                 }
 
                 drawMap3D(t, rx, ry);
-                updateEnergyDisplay();
+                updateEnergyDisplay(isPaused);
             }
 
             else {
@@ -1124,12 +1144,12 @@
                 let vx = (p0.re * gradImX - p0.im * gradReX) / den;
                 let vz = (p0.re * gradImZ - p0.im * gradReZ) / den;
 
-                // Guidance Strength Factor (Interpolate between classical and quantum)
-                const gStrength = (currentMode === 'pilot') ? (eqParam * 4.0) : 1.0;
+                // Bohmian guidance velocity: proportional to Im(∇Ψ / Ψ) along both axes
+                const gStrength = 0.5 + eqParam * 3.5;
 
                 return {
-                    vx: 2.0 + (vx * gStrength * 0.5),
-                    vz: vz * gStrength * 2.0
+                    vx: Math.max(0.4, vx * gStrength * 120.0),
+                    vz: vz * gStrength * 120.0
                 };
             };
 
@@ -1470,7 +1490,11 @@
             }
         }
 
-        window.onload = () => safeWebGLInit(init);
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
     </script>
 </body>
 

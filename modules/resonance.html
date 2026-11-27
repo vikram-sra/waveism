@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Resonance | Wave Harmonics</title>
     <style>
         html,
@@ -14,9 +14,12 @@
             background: #000 !important;
         }
     </style>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -213,6 +216,7 @@
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('resonance');
@@ -221,13 +225,14 @@
         let activeGroup;
         let p1 = 100, timeScale = 1.0, time = 0;
         let smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
             'social': {
                 name: 'Social Resonance', year: 'Emergent Collectivity',
                 equation: 'Ψ_total = Σ ψ_i',
-                equationLabel: 'Linear Superposition',
-                equationExpl: 'The principle of social superposition. The total conscious manifold is the summation of individual cognitive wavefunctions.',
+                equationLabel: 'Waveism Superposition Metaphor',
+                equationExpl: 'Speculative Waveism analogy: treats individual paths and social memory as an aggregate interference pattern rather than a literal physical wavefunction.',
                 facts: [{ text: 'Path Memory', status: 'yes' }, { text: 'Collective Drift', status: 'yes' }],
                 description: 'Visitors leave "Ghosts"—traces of interaction. This mode visualizes individual agency weaving into a collective social manifold.',
                 concepts: [
@@ -235,7 +240,7 @@
                     { term: 'Path Dependence', definition: 'The current state as a product of system history.' }
                 ],
                 physics: 'Waveism: Society as a standing wave. Constructive interference creates "Culture" in the cognitive manifold.',
-                sliderConfig: { label: 'Synaptic Gain', min: 0, max: 100, step: 1, default: 50, units: '%', decimals: 0 },
+                sliderConfig: { label: 'Ghost Opacity', min: 0, max: 100, step: 1, default: 50, units: '%', decimals: 0 },
                 contextNote: 'Visitors leave ghost-traces that weave into a collective social interference pattern.',
                 relevance: 'We are never truly alone. Every action leaves a digital/physical trace that influences the paths of future others (Stigmergy).',
                 sources: [
@@ -339,10 +344,7 @@
             camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
             camera.position.set(0, 0, 250);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             createStarField(scene); // Add 3D Starfield
 
@@ -353,15 +355,15 @@
             scene.add(pointLight);
 
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v; updateParamDisplay(); },
+                onChange: v => { p1 = v; updateParamDisplay(); needsFrame = true; },
                 formatter: v => v
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; },
+                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -370,20 +372,26 @@
             const zoomControl = initZoomHandler(renderer.domElement, { initialZoom: 1.0 });
             window.zoomControl = zoomControl;
 
-            renderer.domElement.addEventListener('mouseup', (e) => {
+            renderer.domElement.addEventListener('mouseup', () => {
                 if (window.clickPrevented) { window.clickPrevented = false; return; }
                 drag.autoRotate = !drag.autoRotate;
+                needsFrame = true;
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
             switchMode('social');
-            animate(drag, zoomControl);
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
@@ -407,12 +415,19 @@
 
         function updateParamDisplay() {
             const valEl = document.getElementById('param1-value');
-            valEl.innerText = p1;
+            if (!valEl) return;
+            const cfg = theories[currentMode] && theories[currentMode].sliderConfig;
+            valEl.innerText = Number(p1).toFixed(cfg && cfg.decimals !== undefined ? cfg.decimals : 0) + ((cfg && cfg.units) || '');
         }
 
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
+            scene.children.slice().forEach(c => {
+                if (c.type === "Group") {
+                    disposeThreeGroup(c);
+                    scene.remove(c);
+                }
+            });
             document.getElementById('brainwave-hud').style.display = mode === 'neural' ? 'flex' : 'none';
 
             activeGroup = new THREE.Group();
@@ -425,21 +440,27 @@
                     cluster.name = "cluster_" + band.id;
                     const count = 40;
 
-                    // Neurons
+                    // Neurons (uniform spherical distribution)
                     const pointsGeo = new THREE.BufferGeometry();
                     const pos = new Float32Array(count * 3);
                     const rBase = 60 + bandIdx * 25;
 
                     for (let i = 0; i < count; i++) {
-                        const phi = Math.random() * Math.PI;
-                        const theta = Math.random() * Math.PI * 2;
-                        const r = rBase + (Math.random() - 0.5) * 10;
-                        pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-                        pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-                        pos[i * 3 + 2] = r * Math.cos(phi);
+                        const pt = randomSpherePoint(rBase + (Math.random() - 0.5) * 10);
+                        pos[i * 3] = pt.x;
+                        pos[i * 3 + 1] = pt.y;
+                        pos[i * 3 + 2] = pt.z;
                     }
                     pointsGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-                    const neurons = new THREE.Points(pointsGeo, new THREE.PointsMaterial({ color: band.color, size: 2, transparent: true, opacity: 0.8 }));
+                    const neurons = new THREE.Points(pointsGeo, new THREE.PointsMaterial({
+                        color: band.color,
+                        size: 3.5,
+                        map: getGlowSpriteTexture(),
+                        transparent: true,
+                        opacity: 0.85,
+                        depthWrite: false,
+                        blending: THREE.AdditiveBlending
+                    }));
                     neurons.name = "neurons";
                     cluster.add(neurons);
 
@@ -505,8 +526,8 @@
 
             } else if (mode === 'cymatics') {
                 document.getElementById('param1-label').innerText = "Driving Freq";
-                // Chladni Plate Particle System
-                const count = 15000;
+                // Chladni Plate Particle System (6000 glowing grains)
+                const count = 6000;
                 const geo = new THREE.BufferGeometry();
                 const pos = new Float32Array(count * 3);
                 for (let i = 0; i < count; i++) {
@@ -515,7 +536,15 @@
                     pos[i * 3 + 2] = (Math.random() - 0.5) * 200;
                 }
                 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-                const mat = new THREE.PointsMaterial({ color: 0x00ffff, size: 1.2, transparent: true, opacity: 0.8 });
+                const mat = new THREE.PointsMaterial({
+                    color: 0x00ffff,
+                    size: 2.2,
+                    map: getGlowSpriteTexture(),
+                    transparent: true,
+                    opacity: 0.85,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
                 const plate = new THREE.Points(geo, mat);
                 plate.name = "chladni_plate";
                 activeGroup.add(plate);
@@ -524,41 +553,43 @@
                 lbl.position.y = 30;
                 activeGroup.add(lbl);
             } else if (mode === 'social') {
-                document.getElementById('param1-label').innerText = "Ghost Fade";
+                document.getElementById('param1-label').innerText = "Ghost Opacity";
 
                 // Initialize Ghost System
-                // 1. Get Ghosts from LocalStorage
                 let ghosts = [];
                 try {
                     const store = localStorage.getItem('waveism_ghosts');
                     if (store) ghosts = JSON.parse(store);
                 } catch (e) { console.error("Ghost storage error", e); }
 
-                // 2. Render Ghosts
                 const ghostGroup = new THREE.Group();
                 ghostGroup.name = "ghost_trails";
 
-                ghosts.forEach((ghostPath, i) => {
+                ghosts.forEach((ghostPath) => {
                     if (ghostPath.length < 2) return;
                     const pts = ghostPath.map(p => new THREE.Vector3(p.x, p.y, p.z));
                     const curve = new THREE.CatmullRomCurve3(pts);
                     const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(50));
+                    const baseAlpha = 0.2 + Math.random() * 0.4;
                     const mat = new THREE.LineBasicMaterial({
                         color: 0x00ddff,
                         transparent: true,
-                        opacity: 0.1 + (Math.random() * 0.2) // Faint ghosts
+                        opacity: baseAlpha * (p1 / 100)
                     });
                     const line = new THREE.Line(geo, mat);
+                    line.userData.baseAlpha = baseAlpha;
                     ghostGroup.add(line);
                 });
                 activeGroup.add(ghostGroup);
 
-                // 3. Current User Trail (The "Live" Ghost)
+                // Current User Trail with pre-allocated fixed BufferAttribute
+                const maxTrailPts = 200;
                 const currentTrailGeo = new THREE.BufferGeometry();
+                currentTrailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxTrailPts * 3), 3));
+                currentTrailGeo.setDrawRange(0, 0);
                 const currentMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
                 const currentLine = new THREE.Line(currentTrailGeo, currentMat);
                 currentLine.name = "live_trail";
-                // Store raw points in userdata
                 currentLine.userData.points = [];
                 currentLine.userData.lastSaveTime = Date.now();
                 activeGroup.add(currentLine);
@@ -574,6 +605,8 @@
             }
 
             scene.add(activeGroup);
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateTheoryHeader(theories[mode].name, theories[mode].description);
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
@@ -582,8 +615,7 @@
             updateParamDisplay();
         }
 
-        function updateSim() {
-            const dt = 0.01 * timeScale;
+        function updateSim(dt) {
             time += dt;
 
             if (currentMode === 'neural') {
@@ -591,7 +623,8 @@
                 waveBands.forEach((band, idx) => {
                     const cluster = activeGroup.getObjectByName("cluster_" + band.id);
                     const hudEl = document.getElementById("band-" + band.id);
-                    const isActive = p1 >= band.range[0] && p1 < band.range[1];
+                    const isLast = idx === waveBands.length - 1;
+                    const isActive = isLast ? (p1 >= band.range[0] && p1 <= band.range[1]) : (p1 >= band.range[0] && p1 < band.range[1]);
 
                     if (hudEl) {
                         if (isActive) hudEl.classList.add('active');
@@ -601,14 +634,11 @@
                     if (cluster) {
                         const neurons = cluster.getObjectByName("neurons");
                         const synapses = cluster.getObjectByName("synapses");
-                        // Oscillate at the band's own characteristic rate, not its
-                        // upper edge — a mid-band value (e.g. gamma ~40Hz) should
-                        // pulse near 40, not slam to 100.
                         const bandRate = (band.range[0] + band.range[1]) / 2;
                         const pulse = Math.sin(time * bandRate * 0.5) * gain;
 
                         if (neurons) {
-                            neurons.material.size = 2 + pulse * 5;
+                            neurons.material.size = 3.5 + pulse * 5;
                             neurons.material.opacity = 0.5 + pulse;
                         }
                         if (synapses) {
@@ -622,35 +652,32 @@
                 const s2 = activeGroup.getObjectByName("bh2");
                 const grid = activeGroup.getObjectByName("grid");
                 if (s1 && s2 && grid) {
-                    // Inspiral: separation decays monotonically (never oscillates
-                    // back out) and orbital rate rises as Kepler r^-3/2 demands —
-                    // that rising pitch is the "chirp". p1 sets the decay rate.
                     const st = activeGroup.userData;
-                    if (st.insp === undefined) st.insp = { r: 55, phase: 0, t: 0 };
+                    if (st.insp === undefined) st.insp = { r: 55, phase: 0 };
                     const insp = st.insp;
                     const decayRate = 0.4 + (p1 / 100) * 2.5;
                     insp.r = Math.max(6, insp.r - decayRate * dt);
                     const omega = 6 / Math.pow(insp.r, 1.5); // Kepler: Ω ∝ r^-3/2
                     insp.phase += omega * dt;
-                    if (insp.r <= 6.5) { insp.r = 55; insp.phase = 0; } // merger -> reset
+                    if (insp.r <= 6.5) { insp.r = 55; insp.phase = 0; }
 
                     const r = insp.r;
                     s1.position.set(Math.cos(insp.phase) * r, 0, Math.sin(insp.phase) * r);
                     s2.position.set(-Math.cos(insp.phase) * r, 0, -Math.sin(insp.phase) * r);
 
+                    // PlaneGeometry lies in local XY rotated -π/2 on X: local y maps to -worldZ
                     const pos = grid.geometry.attributes.position;
-                    const ampScale = (p1 / 100) * (60 / r); // strain grows as the binary tightens
+                    const ampScale = (p1 / 100) * (60 / r);
                     for (let i = 0; i < pos.count; i++) {
                         const px = pos.getX(i);
-                        const pz = pos.getZ(i);
-                        const dist = Math.max(1, Math.sqrt(px * px + pz * pz));
+                        const pz = -pos.getY(i);
+                        const dist = Math.max(1, Math.hypot(px, pz));
                         const azimuth = Math.atan2(pz, px);
-                        // Quadrupole (m=2) radiation pattern: h ~ cos(2phi - 2*Omega*t) / r,
-                        // frequency = 2x orbital -> f_GW = 2 f_orb, the defining GW relation.
-                        const h = Math.cos(2 * azimuth - 2 * insp.phase - dist * 0.08) / (dist * 0.5 + 5) * 400 * ampScale;
-                        const d1 = Math.sqrt((px - s1.position.x) ** 2 + (pz - s1.position.z) ** 2);
-                        const d2 = Math.sqrt((px - s2.position.x) ** 2 + (pz - s2.position.z) ** 2);
-                        pos.setY(i, h - 50 / (d1 + 5) - 50 / (d2 + 5));
+                        // Outgoing quadrupole wave: phase decreases with increasing r (+ k·r − 2Ωt)
+                        const h = Math.cos(2 * azimuth + dist * 0.08 - 2 * insp.phase) / (dist * 0.5 + 5) * 400 * ampScale;
+                        const d1 = Math.hypot(px - s1.position.x, pz - s1.position.z);
+                        const d2 = Math.hypot(px - s2.position.x, pz - s2.position.z);
+                        pos.setZ(i, h - 50 / (d1 + 5) - 50 / (d2 + 5));
                     }
                     pos.needsUpdate = true;
                 }
@@ -667,11 +694,11 @@
                     const pos = surf.geometry.attributes.position;
                     for (let i = 0; i < pos.count; i++) {
                         const px = pos.getX(i);
-                        const pz = pos.getZ(i);
-                        const d1 = Math.sqrt((px - droplet.position.x) ** 2 + (pz - droplet.position.z) ** 2);
-                        const d2 = Math.sqrt(px ** 2 + pz ** 2); // Central mode
+                        const pz = -pos.getY(i);
+                        const d1 = Math.hypot(px - droplet.position.x, pz - droplet.position.z);
+                        const d2 = Math.hypot(px, pz);
                         const h = (Math.sin(d1 * 0.2 - time * 15) / (d1 + 10) * 150) + (Math.sin(d2 * 0.1) * 2);
-                        pos.setY(i, h * (p1 / 100));
+                        pos.setZ(i, h * (p1 / 100));
                     }
                     pos.needsUpdate = true;
                 }
@@ -679,90 +706,88 @@
                 const plate = activeGroup.getObjectByName("chladni_plate");
                 if (plate) {
                     const pos = plate.geometry.attributes.position;
-                    const L = 200; // plate spans -100..100 on x and z
+                    const L = 200; // plate spans -100..100
+                    const kL = Math.PI / L;
 
-                    // Integer mode numbers only — a Chladni figure exists because
-                    // the plate satisfies fixed boundary conditions at integer
-                    // (n,m); non-integer values satisfy no boundary condition and
-                    // produce no real nodal pattern.
                     let n = Math.max(1, Math.min(9, Math.round(p1 / 11)));
                     let m = Math.max(1, Math.min(9, Math.round(p1 / 20)));
                     if (m === n) m = n > 1 ? n - 1 : n + 1;
+                    const nK = n * kL;
+                    const mK = m * kL;
+                    const osc = Math.sin(time * 20);
 
-                    const amplitude = (x, z) => {
-                        const u = (x + L / 2) / L, v = (z + L / 2) / L;
-                        // Antisymmetric combination — the actual degenerate-mode
-                        // superposition that produces a Chladni figure.
-                        return Math.sin(n * Math.PI * u) * Math.sin(m * Math.PI * v)
-                             - Math.sin(m * Math.PI * u) * Math.sin(n * Math.PI * v);
-                    };
-
-                    const eps = 2;
                     for (let i = 0; i < pos.count; i++) {
                         const x = pos.getX(i);
                         const z = pos.getZ(i);
-                        const amp = amplitude(x, z);
+                        const u = x + L * 0.5;
+                        const v = z + L * 0.5;
 
-                        // Grains migrate down the vibration-energy gradient toward
-                        // nodes (amp ≈ 0) — this accumulation AT the nodes is the
-                        // Chladni phenomenon, not an unbiased random walk.
-                        const e0 = amp * amp;
-                        const gx = ((amplitude(x + eps, z) ** 2) - e0) / eps;
-                        const gz = ((amplitude(x, z + eps) ** 2) - e0) / eps;
-                        const driftSpeed = 4.0;
-                        let nx = x - gx * driftSpeed;
-                        let nz = z - gz * driftSpeed;
+                        // Analytical gradient of free-edge Chladni amplitude A(u,v) = cos(nπu/L)cos(mπv/L) − cos(mπu/L)cos(nπv/L)
+                        const cnu = Math.cos(nK * u), snu = Math.sin(nK * u);
+                        const cmv = Math.cos(mK * v), smv = Math.sin(mK * v);
+                        const cmu = Math.cos(mK * u), smu = Math.sin(mK * u);
+                        const cnv = Math.cos(nK * v), snv = Math.sin(nK * v);
 
-                        // Jitter scales with local vibration amplitude: grains sit
-                        // still at nodes, hop around at antinodes.
-                        const jitter = Math.min(1, Math.abs(amp)) * 0.6;
-                        nx += (Math.random() - 0.5) * jitter;
-                        nz += (Math.random() - 0.5) * jitter;
+                        const amp = cnu * cmv - cmu * cnv;
+                        const dAdx = -nK * snu * cmv + mK * smu * cnv;
+                        const dAdz = -mK * cnu * smv + nK * cmu * snv;
+
+                        // Migrate down ∇(A²) = 2 A ∇A toward nodal lines (A = 0)
+                        const driftSpeed = 6.0;
+                        let nx = x - (2 * amp * dAdx) * driftSpeed * L;
+                        let nz = z - (2 * amp * dAdz) * driftSpeed * L;
+
+                        if (dt > 0) {
+                            const jitter = Math.min(1, Math.abs(amp)) * 0.65;
+                            nx += (Math.random() - 0.5) * jitter;
+                            nz += (Math.random() - 0.5) * jitter;
+                        }
 
                         nx = Math.max(-99, Math.min(99, nx));
                         nz = Math.max(-99, Math.min(99, nz));
 
-                        pos.setX(i, nx);
-                        pos.setZ(i, nz);
-                        pos.setY(i, amp * 4 * Math.sin(time * 20)); // vibration display only
+                        pos.setXYZ(i, nx, amp * 4 * osc, nz);
                     }
                     pos.needsUpdate = true;
                 }
             } else if (currentMode === 'social') {
+                const ghostGroup = activeGroup.getObjectByName("ghost_trails");
+                if (ghostGroup) {
+                    const fade = p1 / 100;
+                    ghostGroup.children.forEach(line => {
+                        if (line.material) line.material.opacity = (line.userData.baseAlpha || 0.3) * fade;
+                    });
+                }
+
                 const liveLine = activeGroup.getObjectByName("live_trail");
                 if (liveLine) {
                     const pts = liveLine.userData.points;
 
-                    // Add point based on interaction or just mouse movement?
-                    // We don't have mouse pos here easily without raycasting.
-                    // Let's use the CAMERA rotation state (drag state) as the "Path" in phase space?
-                    // Or maybe just a wandering orbit that the user modulates?
-
-                    // Let's visualize the "Drag State" as a 3D path.
-                    // x, y mapped from rotationY, rotationX
                     if (window.globalDrag) {
                         const rX = window.globalDrag.rotationX;
                         const rY = window.globalDrag.rotationY;
 
-                        // Map rotation to 3D sphere surface
                         const r = 50;
                         const x = r * Math.sin(rY) * Math.cos(rX);
                         const y = r * Math.sin(rX);
                         const z = r * Math.cos(rY) * Math.cos(rX);
 
-                        // Add point if far enough from last
-                        const newPt = new THREE.Vector3(x, y, z);
-                        if (pts.length === 0 || pts[pts.length - 1].distanceTo(newPt) > 2) {
-                            pts.push(newPt);
-                            if (pts.length > 200) pts.shift(); // Keep visual trail short-ish
+                        const lastPt = pts.length > 0 ? pts[pts.length - 1] : null;
+                        const distSq = lastPt ? (x - lastPt.x) ** 2 + (y - lastPt.y) ** 2 + (z - lastPt.z) ** 2 : 999;
+                        if (distSq > 4) {
+                            pts.push({ x, y, z });
+                            if (pts.length > 200) pts.shift();
 
-                            // RECORDING LOGIC
-                            // We accumulate a "Session Path" separately for storage
                             if (!liveLine.userData.sessionPath) liveLine.userData.sessionPath = [];
-                            liveLine.userData.sessionPath.push({ x: x, y: y, z: z });
-                        }
+                            liveLine.userData.sessionPath.push({ x, y, z });
 
-                        liveLine.geometry.setFromPoints(pts);
+                            const attr = liveLine.geometry.attributes.position;
+                            for (let i = 0; i < pts.length; i++) {
+                                attr.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
+                            }
+                            attr.needsUpdate = true;
+                            liveLine.geometry.setDrawRange(0, pts.length);
+                        }
                     }
 
                     // SAVE LOGIC (Every 5 seconds)
@@ -770,23 +795,18 @@
                         try {
                             const storePath = liveLine.userData.sessionPath;
                             if (storePath && storePath.length > 10) {
-                                // Downsample for storage
                                 const simplePath = storePath.filter((_, i) => i % 10 === 0);
 
                                 let ghosts = [];
                                 const existing = localStorage.getItem('waveism_ghosts');
                                 if (existing) ghosts = JSON.parse(existing);
 
-                                // Reset stored path so we don't save duplicates, but keep visual trail
-                                // Actually, we want to append this segment.
-                                // Simplified approach: Just keep last 5 ghosts total.
                                 ghosts.push(simplePath);
                                 if (ghosts.length > 5) ghosts.shift();
 
                                 localStorage.setItem('waveism_ghosts', JSON.stringify(ghosts));
-                                liveLine.userData.sessionPath = []; // Clear buffer
+                                liveLine.userData.sessionPath = [];
                                 liveLine.userData.lastSaveTime = Date.now();
-                                // console.log("Saved Ghost Segment");
                             }
                         } catch (e) { }
                     }
@@ -794,26 +814,33 @@
             }
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            updateSim();
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
             const targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const prevZoom = smoothedZoom;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 400 / smoothedZoom;
-
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
             }
+
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            updateSim(dt);
 
             renderer.render(scene, camera);
         }

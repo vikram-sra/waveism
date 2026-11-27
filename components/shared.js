@@ -47,14 +47,16 @@ function renderMainNav(activeId) {
     const pathPrefix = isInModulesFolder ? '' : 'modules/';
     const homeHref = isInModulesFolder ? '../index.html' : 'index.html';
 
-    const homeBtn = `<a href="${homeHref}" class="main-nav-tab home-btn" title="Home">⌂</a>`;
+    const homeBtn = `<a href="${homeHref}" class="main-nav-tab home-btn" title="Home" aria-label="Home"><span aria-hidden="true">⌂</span></a>`;
 
     const navHtml = NAVIGATION_ITEMS.map(item => {
-        const activeClass = item.id === activeId ? ' active' : '';
+        const isActive = item.id === activeId;
+        const activeClass = isActive ? ' active' : '';
+        const ariaCurrent = isActive ? ' aria-current="page"' : '';
         // Use just the filename if we're in modules/, otherwise use modules/filename
         const href = resolveModuleHref(item.href);
         return `
-        <a href="${href}" class="main-nav-tab${activeClass}">
+        <a href="${href}" class="main-nav-tab${activeClass}"${ariaCurrent}>
             <div class="nav-content">
                 <span class="nav-label">${item.label}</span>
             </div>
@@ -69,7 +71,7 @@ function renderMainNav(activeId) {
     const activeScale = activeItem ? activeItem.scale : '';
 
     const scaleBar = isIndex ? '' : `
-    <div class="nav-scale-bar">
+    <div class="nav-scale-bar" aria-hidden="true">
         <div class="scale-track">
             <div class="scale-fill"></div>
             <div class="scale-indicator">
@@ -86,11 +88,320 @@ function renderMainNav(activeId) {
     setTimeout(initNavSlider, 0);
 
     return `
-    <div class="${containerClass} main-nav">
+    <nav class="${containerClass} main-nav" aria-label="Physics scale navigation">
         ${homeBtn}
         ${navHtml}
-    </div>
+    </nav>
     ${scaleBar}`;
+}
+
+// ============ SIMULATION PLAY / PAUSE & MANAGED LOOP ============
+const reducedMotionQuery = (typeof window !== 'undefined' && window.matchMedia)
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+const WaveSimControl = {
+    paused: !!(reducedMotionQuery && reducedMotionQuery.matches),
+    listeners: [],
+    subscribe(fn) {
+        if (typeof fn === 'function') this.listeners.push(fn);
+        return () => {
+            this.listeners = this.listeners.filter(l => l !== fn);
+        };
+    },
+    setPaused(v) {
+        this.paused = !!v;
+        if (typeof document !== 'undefined' && document.body) {
+            document.body.classList.toggle('sim-paused', this.paused);
+        }
+        updatePauseButtonUI();
+        this.listeners.forEach(fn => {
+            try { fn(this.paused); } catch (e) { /* ignore listener errors */ }
+        });
+        if (typeof window !== 'undefined' && window.wakeManagedLoops) {
+            window.wakeManagedLoops();
+        }
+    },
+    toggle() {
+        this.setPaused(!this.paused);
+    }
+};
+
+if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
+    reducedMotionQuery.addEventListener('change', (e) => {
+        WaveSimControl.setPaused(e.matches);
+    });
+}
+if (typeof window !== 'undefined') {
+    window.WaveSimControl = WaveSimControl;
+}
+
+function getPauseIcon() {
+    return `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
+        <rect x="6" y="4" width="4" height="16"></rect>
+        <rect x="14" y="4" width="4" height="16"></rect>
+    </svg>`;
+}
+
+function getPlayIcon() {
+    return `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
+        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+    </svg>`;
+}
+
+function updatePauseButtonUI() {
+    const btn = document.getElementById('pause-sim-btn');
+    if (!btn) return;
+    const paused = WaveSimControl.paused;
+    const label = paused ? 'Play animation' : 'Pause animation';
+    btn.innerHTML = paused ? getPlayIcon() : getPauseIcon();
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.classList.toggle('active', paused);
+}
+
+function initPauseButton() {
+    if (document.getElementById('pause-sim-btn')) {
+        updatePauseButtonUI();
+        return;
+    }
+    const isIndex = document.title.includes('Index') ||
+        window.location.pathname.endsWith('index.html') ||
+        window.location.pathname === '/' ||
+        window.location.pathname === '';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'pause-sim-btn';
+
+    if (isIndex) {
+        btn.className = 'info-btn';
+        btn.style.position = 'fixed';
+        btn.style.top = '20px';
+        btn.style.right = '68px';
+        btn.style.zIndex = '100015';
+        document.body.appendChild(btn);
+    } else {
+        const container = document.querySelector('.ui-sub-controls');
+        if (!container) return;
+        btn.className = 'share-btn';
+        container.appendChild(btn);
+    }
+
+    btn.addEventListener('click', () => WaveSimControl.toggle());
+    updatePauseButtonUI();
+}
+
+const managedLoopWakers = new Set();
+if (typeof window !== 'undefined') {
+    window.wakeManagedLoops = () => {
+        managedLoopWakers.forEach((fn) => {
+            try { fn(); } catch (e) { /* ignore wake errors */ }
+        });
+    };
+    window.addEventListener('resize', () => window.wakeManagedLoops());
+}
+
+function createManagedLoop(frameFn) {
+    let rafId = 0;
+    let running = false;
+    let sleeping = false;
+    let lastNow = null;
+
+    const tick = (now) => {
+        if (!running || document.hidden) {
+            rafId = 0;
+            lastNow = null;
+            return;
+        }
+        const realDt = lastNow === null ? (1 / 60) : Math.min(0.05, Math.max(0, (now - lastNow) * 0.001));
+        lastNow = now;
+        const res = frameFn(now, realDt);
+        if (res === false) {
+            sleeping = true;
+            rafId = 0;
+            lastNow = null;
+            return;
+        }
+        if (running && !document.hidden) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            rafId = 0;
+            lastNow = null;
+        }
+    };
+
+    const wake = () => {
+        if (running && sleeping && !document.hidden && !rafId) {
+            sleeping = false;
+            lastNow = null;
+            rafId = requestAnimationFrame(tick);
+        }
+    };
+
+    const start = () => {
+        if (running) {
+            wake();
+            return;
+        }
+        running = true;
+        sleeping = false;
+        lastNow = null;
+        managedLoopWakers.add(wake);
+        if (!document.hidden && !rafId) {
+            rafId = requestAnimationFrame(tick);
+        }
+    };
+
+    const onVisibilityChange = () => {
+        if (document.hidden) {
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            lastNow = null;
+        } else if (running && !sleeping && !rafId) {
+            lastNow = null;
+            rafId = requestAnimationFrame(tick);
+        }
+    };
+
+    const stop = () => {
+        running = false;
+        sleeping = false;
+        lastNow = null;
+        managedLoopWakers.delete(wake);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+        }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    start();
+    return { start, stop, wake };
+}
+
+// ============ THREE.JS & GEOMETRY HELPERS ============
+let sharedGlowTexture = null;
+function getGlowSpriteTexture() {
+    if (sharedGlowTexture) return sharedGlowTexture;
+    if (typeof THREE === 'undefined' || typeof document === 'undefined') return null;
+
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const c = size / 2;
+    const grad = ctx.createRadialGradient(c, c, 0, c, c, c);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.85)');
+    grad.addColorStop(0.6, 'rgba(255, 255, 255, 0.25)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.userData = { shared: true };
+    sharedGlowTexture = tex;
+    return tex;
+}
+
+function disposeThreeGroup(group) {
+    if (!group) return;
+    const disposeMaterial = (mat) => {
+        if (!mat) return;
+        if (mat.map && !(mat.map.userData && mat.map.userData.shared)) {
+            mat.map.dispose();
+        }
+        mat.dispose();
+    };
+
+    if (typeof group.traverse === 'function') {
+        group.traverse(obj => {
+            if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+                obj.geometry.dispose();
+            }
+            if (Array.isArray(obj.material)) {
+                obj.material.forEach(disposeMaterial);
+            } else if (obj.material) {
+                disposeMaterial(obj.material);
+            }
+        });
+    }
+    while (group.children && group.children.length > 0) {
+        group.remove(group.children[0]);
+    }
+}
+
+function createOptimizedRenderer(containerId = 'three-container') {
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x000000, 0);
+    const container = document.getElementById(containerId);
+    if (container) {
+        container.appendChild(renderer.domElement);
+    }
+    return renderer;
+}
+
+function randomSpherePoint(r = 1) {
+    const cosPhi = 2 * Math.random() - 1;
+    const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+    const theta = Math.random() * Math.PI * 2;
+    return {
+        x: r * sinPhi * Math.cos(theta),
+        y: r * sinPhi * Math.sin(theta),
+        z: r * cosPhi
+    };
+}
+
+let cachedZoomSlider = null;
+let cachedZoomValue = null;
+let lastZoomSliderVal = null;
+let lastZoomText = null;
+
+function syncZoomUI(smoothedZoom) {
+    if (!cachedZoomSlider || !cachedZoomSlider.isConnected) {
+        cachedZoomSlider = document.getElementById('zoom-slider');
+    }
+    if (!cachedZoomValue || !cachedZoomValue.isConnected) {
+        cachedZoomValue = document.getElementById('zoom-value');
+    }
+
+    if (cachedZoomSlider && !cachedZoomSlider.matches(':active')) {
+        const nextVal = String(Math.round(smoothedZoom * 100));
+        if (nextVal !== lastZoomSliderVal) {
+            cachedZoomSlider.value = nextVal;
+            lastZoomSliderVal = nextVal;
+        }
+    }
+    if (cachedZoomValue) {
+        const nextText = smoothedZoom.toFixed(1) + '×';
+        if (nextText !== lastZoomText) {
+            cachedZoomValue.textContent = nextText;
+            lastZoomText = nextText;
+        }
+    }
+}
+
+if (typeof window !== 'undefined') {
+    window.createManagedLoop = createManagedLoop;
+    window.getGlowSpriteTexture = getGlowSpriteTexture;
+    window.disposeThreeGroup = disposeThreeGroup;
+    window.createOptimizedRenderer = createOptimizedRenderer;
+    window.randomSpherePoint = randomSpherePoint;
+    window.syncZoomUI = syncZoomUI;
 }
 
 // ============ PREMIUM 2D PARALLAX STARFIELD ============
@@ -127,6 +438,29 @@ function init2DStarfield(containerId) {
     const speedMultiplier = isMobile ? 2.0 : 1; // 2x faster on mobile
     const countMultiplier = isMobile ? 0.5 : 1; // Fewer stars on mobile for performance
 
+    const starPalette = ['#ffffff', '#00ffff', '#ffdd00', '#ff00ff'];
+    const spriteSize = 32;
+    const starSprites = starPalette.map(color => {
+        const off = document.createElement('canvas');
+        off.width = spriteSize;
+        off.height = spriteSize;
+        const octx = off.getContext('2d');
+        const c = spriteSize / 2;
+        const grad = octx.createRadialGradient(c, c, 0, c, c, c);
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, 'transparent');
+        octx.fillStyle = grad;
+        octx.beginPath();
+        octx.arc(c, c, c, 0, Math.PI * 2);
+        octx.fill();
+
+        octx.beginPath();
+        octx.fillStyle = '#fff';
+        octx.arc(c, c, spriteSize * 0.08, 0, Math.PI * 2);
+        octx.fill();
+        return off;
+    });
+
     const layers = [
         { count: Math.floor(40 * countMultiplier), size: 0.3 * sizeMultiplier, speed: 0.02 * speedMultiplier, opacity: 0.25, stars: [] },
         { count: Math.floor(20 * countMultiplier), size: 0.6 * sizeMultiplier, speed: 0.05 * speedMultiplier, opacity: 0.4, stars: [] },
@@ -136,7 +470,7 @@ function init2DStarfield(containerId) {
     function resize() {
         const w = window.innerWidth;
         const h = window.innerHeight;
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = w * dpr;
         canvas.height = h * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -149,7 +483,7 @@ function init2DStarfield(containerId) {
                     x: Math.random() * w,
                     y: Math.random() * h,
                     size: (Math.random() * 0.4 + 0.6) * layer.size,
-                    color: ['#ffffff', '#00ffff', '#ffdd00', '#ff00ff'][Math.floor(Math.random() * 4)]
+                    spriteIdx: Math.floor(Math.random() * starSprites.length)
                 });
             }
         });
@@ -176,23 +510,39 @@ function init2DStarfield(containerId) {
         state.factorY = window.innerHeight / (Math.PI * 2);
     });
 
-    function animate(time) {
-        const t = time * 0.001;
+    let starTime = 0;
+    let hasRendered = false;
+
+    createManagedLoop((time, realDt) => {
+        const dt = Math.min(0.05, realDt || (1 / 60));
+
+        if (!WaveSimControl.paused) {
+            starTime += dt;
+        }
+
         if (state.activeDrag) {
             // Immersive Rotation: 2PI rotation = 1 full screen width scroll
             state.targetOffsetX = state.activeDrag.rotationY * state.factorX;
             state.targetOffsetY = state.activeDrag.rotationX * state.factorY;
         }
 
-        // Smooth interpolation
-        state.offsetX += (state.targetOffsetX - state.offsetX) * 0.1;
-        state.offsetY += (state.targetOffsetY - state.offsetY) * 0.1;
+        const settled = Math.abs(state.targetOffsetX - state.offsetX) < 0.01 &&
+            Math.abs(state.targetOffsetY - state.offsetY) < 0.01;
+        if (WaveSimControl.paused && hasRendered && settled && !(state.activeDrag && state.activeDrag.isDragging)) {
+            return false;
+        }
+        hasRendered = true;
+
+        // Smooth interpolation (frame-rate independent)
+        const alpha = 1 - Math.pow(0.9, dt * 60);
+        state.offsetX += (state.targetOffsetX - state.offsetX) * alpha;
+        state.offsetY += (state.targetOffsetY - state.offsetY) * alpha;
 
         const w = window.innerWidth, h = window.innerHeight;
         ctx.clearRect(0, 0, w, h);
 
-        // Subtle drift for "alive" feel
-        const driftX = t * 1.5, driftY = t * 0.8;
+        // Subtle drift for "alive" feel (frozen when paused)
+        const driftX = starTime * 1.5, driftY = starTime * 0.8;
 
         state.layers.forEach(layer => {
             ctx.globalAlpha = layer.opacity;
@@ -205,24 +555,13 @@ function init2DStarfield(containerId) {
                 if (sx < 0) sx += w;
                 if (sy < 0) sy += h;
 
-                ctx.beginPath();
                 const r = star.size * 2.5;
-                const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-                grad.addColorStop(0, star.color);
-                grad.addColorStop(1, 'transparent');
-                ctx.fillStyle = grad;
-                ctx.arc(sx, sy, r, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.beginPath();
-                ctx.fillStyle = '#fff';
-                ctx.arc(sx, sy, star.size * 0.4, 0, Math.PI * 2);
-                ctx.fill();
+                const d = r * 2;
+                ctx.drawImage(starSprites[star.spriteIdx], sx - r, sy - r, d, d);
             });
         });
-        requestAnimationFrame(animate);
-    }
-    requestAnimationFrame(animate);
+        ctx.globalAlpha = 1;
+    });
 
     return state;
 }
@@ -295,6 +634,12 @@ function initInfoModal() {
     if (!infoBtn || !infoModal) return;
     if (infoBtn.dataset.initialized === 'true') return; // Guard
     infoBtn.dataset.initialized = 'true';
+    infoBtn.type = 'button';
+    infoBtn.setAttribute('aria-label', 'Theory details');
+    infoBtn.setAttribute('aria-expanded', 'false');
+
+    // Clear any stale inline display style from older versions
+    infoModal.style.removeProperty('display');
 
     // Toggle info panel on button click
     infoBtn.addEventListener('click', (e) => {
@@ -307,17 +652,16 @@ function initInfoModal() {
         if (!wasOpen) {
             infoModal.classList.add('open');
             infoBtn.classList.add('active');
+            infoBtn.setAttribute('aria-expanded', 'true');
             document.body.classList.add('info-panel-open');
-            infoModal.style.setProperty('display', 'block', 'important');
         }
     });
 
     if (infoClose) {
+        infoClose.type = 'button';
+        infoClose.setAttribute('aria-label', 'Close theory details');
         infoClose.addEventListener('click', () => {
-            infoModal.classList.remove('open');
-            infoBtn.classList.remove('active');
-            document.body.classList.remove('info-panel-open');
-            infoModal.style.setProperty('display', 'none', 'important');
+            closeAllWaveismPopups();
         });
     }
 
@@ -328,8 +672,8 @@ function initInfoModal() {
             !infoBtn.contains(e.target)) {
             infoModal.classList.remove('open');
             infoBtn.classList.remove('active');
+            infoBtn.setAttribute('aria-expanded', 'false');
             document.body.classList.remove('info-panel-open');
-            infoModal.style.setProperty('display', 'none', 'important');
         }
     });
 }
@@ -360,6 +704,7 @@ function initTheoryTabs(callback) {
             }
 
             const theory = tab.dataset.theory;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             if (callback && typeof callback === 'function') {
                 if (document.startViewTransition) {
                     document.startViewTransition(() => {
@@ -387,12 +732,18 @@ const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ΣΔΠΩθλψΦ";
 
 function scrambleText(element, finalText, duration = 400) {
     if (!element) return;
+    if (element.dataset.leakInterval) clearInterval(parseInt(element.dataset.leakInterval));
+
+    // Respect reduced motion / paused state: avoid flashing or rapid text churn
+    if (WaveSimControl.paused || (reducedMotionQuery && reducedMotionQuery.matches)) {
+        element.textContent = finalText;
+        element.style.color = "";
+        return;
+    }
+
     const steps = 10;
     const stepTime = duration / steps;
     let step = 0;
-
-    // Clear previous interval if any (rudimentary handling)
-    if (element.dataset.leakInterval) clearInterval(parseInt(element.dataset.leakInterval));
 
     const interval = setInterval(() => {
         if (step >= steps) {
@@ -409,7 +760,6 @@ function scrambleText(element, finalText, duration = 400) {
         }).join('');
 
         element.textContent = scrambled;
-        element.style.color = Math.random() > 0.5 ? "#00ffff" : "#cc00ff"; // Chromatic flicker
         step++;
     }, stepTime);
 
@@ -450,23 +800,32 @@ function closeAllWaveismPopups() {
     const infoBtn = document.getElementById('info-btn');
     if (infoModal) {
         infoModal.classList.remove('open');
-        infoModal.style.setProperty('display', 'none', 'important');
+        infoModal.style.removeProperty('display');
     }
-    if (infoBtn) infoBtn.classList.remove('active');
+    if (infoBtn) {
+        infoBtn.classList.remove('active');
+        infoBtn.setAttribute('aria-expanded', 'false');
+    }
     document.body.classList.remove('info-panel-open');
 
     // Sliders Panel
     const paramsPanel = document.querySelector('.params-panel');
     const slidersBtn = document.querySelector('.sliders-btn');
     if (paramsPanel) paramsPanel.classList.remove('open');
-    if (slidersBtn) slidersBtn.classList.remove('active');
+    if (slidersBtn) {
+        slidersBtn.classList.remove('active');
+        slidersBtn.setAttribute('aria-expanded', 'false');
+    }
     document.body.classList.remove('sliders-popup-open');
 
     // Share Popup
     const sharePopup = document.querySelector('.share-popup');
     const shareBtn = document.querySelector('.share-btn');
     if (sharePopup) sharePopup.classList.remove('open');
-    if (shareBtn) shareBtn.classList.remove('active');
+    if (shareBtn) {
+        shareBtn.classList.remove('active');
+        shareBtn.setAttribute('aria-expanded', 'false');
+    }
     document.body.classList.remove('share-popup-open');
 }
 
@@ -582,6 +941,7 @@ function initParamSlider(sliderId, valueId, options = {}) {
             valueDisplay.textContent = formatter(value);
         }
         onChange(value);
+        if (window.wakeManagedLoops) window.wakeManagedLoops();
 
         // Real-time audio pitch glide mapping
         if (window.WaveAudio && window.audioEnabled) {
@@ -744,6 +1104,7 @@ function initDragRotation(canvas, options = {}) {
         state.autoRotate = false;
         state.lastInteraction = Date.now();
         window.clickPrevented = false;
+        if (window.wakeManagedLoops) window.wakeManagedLoops();
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -760,6 +1121,7 @@ function initDragRotation(canvas, options = {}) {
 
         state.lastX = e.clientX;
         state.lastY = e.clientY;
+        if (window.wakeManagedLoops) window.wakeManagedLoops();
     });
 
     window.addEventListener('mouseup', () => { state.isDragging = false; });
@@ -771,36 +1133,47 @@ function initDragRotation(canvas, options = {}) {
             state.lastX = e.touches[0].clientX;
             state.lastY = e.touches[0].clientY;
             state.autoRotate = false;
+            state.lastInteraction = Date.now();
+            window.clickPrevented = false;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
+        } else {
+            state.isDragging = false;
         }
     }, { passive: false });
 
     window.addEventListener('touchmove', (e) => {
         if (!state.isDragging || e.touches.length !== 1) return;
+        window.clickPrevented = true;
+        state.lastInteraction = Date.now();
 
         const dx = e.touches[0].clientX - state.lastX;
         const dy = e.touches[0].clientY - state.lastY;
         state.targetRotationY += dx * 0.005;
         state.targetRotationX += dy * 0.005;
+        state.targetRotationX = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, state.targetRotationX));
         state.lastX = e.touches[0].clientX;
         state.lastY = e.touches[0].clientY;
+        if (window.wakeManagedLoops) window.wakeManagedLoops();
     }, { passive: false });
 
     window.addEventListener('touchend', () => { state.isDragging = false; });
 
     // Update function to be called in the animation loop
-    state.update = () => {
+    state.update = (realDt = 1 / 60) => {
+        const step = Math.min(realDt || (1 / 60), 0.05);
         if (!state.isDragging) {
             if (state.autoRotate) {
-                state.targetRotationY += 0.003;
+                state.targetRotationY += 0.18 * step;
             }
         }
 
-        // Smoothly interpolate current rotation to target
+        // Smoothly interpolate current rotation to target (frame-rate independent)
         if (isNaN(state.targetRotationY)) state.targetRotationY = state.rotationY;
         if (isNaN(state.targetRotationX)) state.targetRotationX = state.rotationX;
 
-        state.rotationY += (state.targetRotationY - state.rotationY) * state.damping;
-        state.rotationX += (state.targetRotationX - state.rotationX) * state.damping;
+        const damp = 1 - Math.pow(1 - state.damping, step * 60);
+        state.rotationY += (state.targetRotationY - state.rotationY) * damp;
+        state.rotationX += (state.targetRotationX - state.rotationX) * damp;
 
         // Idle screensaver drift (cosmetic UI animation only)
         const idleTime = Date.now() - state.lastInteraction;
@@ -830,6 +1203,7 @@ function initZoomHandler(canvas, options = {}) {
         state.zoom += e.deltaY * -0.001;
         state.zoom = Math.max(state.minZoom, Math.min(state.maxZoom, state.zoom));
         updateZoomDisplay();
+        if (window.wakeManagedLoops) window.wakeManagedLoops();
     }, { passive: false });
 
     // Pinch Zoom Logic
@@ -855,6 +1229,7 @@ function initZoomHandler(canvas, options = {}) {
                 state.zoom = state.initialZoom * scale;
                 state.zoom = Math.max(state.minZoom, Math.min(state.maxZoom, state.zoom));
                 updateZoomDisplay();
+                if (window.wakeManagedLoops) window.wakeManagedLoops();
             }
         }
     }, { passive: false });
@@ -872,6 +1247,13 @@ function initZoomHandler(canvas, options = {}) {
 // ============ KEYBOARD HANDLERS ============
 function initKeyboardControls(options = {}) {
     document.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+            if (e.key === 'Escape') {
+                closeAllWaveismPopups();
+                hideTermTooltip();
+            }
+            return;
+        }
         switch (e.key.toLowerCase()) {
             case ' ':
                 e.preventDefault();
@@ -880,13 +1262,24 @@ function initKeyboardControls(options = {}) {
             case 'r':
                 if (options.onReset) options.onReset();
                 break;
-            case 'i':
+            case 'i': {
                 const modal = document.getElementById('info-modal');
                 const btn = document.getElementById('info-btn');
                 if (modal && btn) {
-                    modal.classList.toggle('open');
-                    btn.classList.toggle('active');
+                    const wasOpen = modal.classList.contains('open');
+                    closeAllWaveismPopups();
+                    if (!wasOpen) {
+                        modal.classList.add('open');
+                        btn.classList.add('active');
+                        btn.setAttribute('aria-expanded', 'true');
+                        document.body.classList.add('info-panel-open');
+                    }
                 }
+                break;
+            }
+            case 'escape':
+                closeAllWaveismPopups();
+                hideTermTooltip();
                 break;
         }
     });
@@ -1124,15 +1517,19 @@ function initOrbUI() {
     unit.className = 'ui-controls-unit';
     document.body.appendChild(unit);
 
-    const orb = document.createElement('div');
+    const orb = document.createElement('button');
+    orb.type = 'button';
     orb.className = 'ui-orb';
     orb.title = "Toggle Interface";
+    orb.setAttribute('aria-label', 'Toggle interface');
+    orb.setAttribute('aria-expanded', 'true');
     unit.appendChild(orb);
 
     // Add animated bars
     for (let i = 0; i < 3; i++) {
         const bar = document.createElement('div');
         bar.className = 'orb-bar';
+        bar.setAttribute('aria-hidden', 'true');
         orb.appendChild(bar);
     }
 
@@ -1145,8 +1542,11 @@ function initOrbUI() {
     const existingInfoModal = document.getElementById('info-modal');
     if (existingInfoBtn) {
         subControls.appendChild(existingInfoBtn);
+        existingInfoBtn.type = 'button';
+        existingInfoBtn.setAttribute('aria-label', 'Theory details');
+        existingInfoBtn.setAttribute('aria-expanded', 'false');
         existingInfoBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="16" x2="12" y2="12"></line>
                 <line x1="12" y1="8" x2="12.01" y2="8"></line>
@@ -1187,6 +1587,7 @@ function initOrbUI() {
     let autoHideTimer = setTimeout(() => {
         document.body.classList.remove('ui-open');
         orb.classList.remove('active');
+        orb.setAttribute('aria-expanded', 'false');
     }, 30000); // Increased to 30 seconds for better usability
 
     const cancelAutoHide = () => {
@@ -1220,6 +1621,7 @@ function initOrbUI() {
         cancelAutoHide();
         const isOpen = document.body.classList.toggle('ui-open');
         orb.classList.toggle('active', isOpen);
+        orb.setAttribute('aria-expanded', String(isOpen));
 
         // If opening UI, restore context note
         if (isOpen) {
@@ -1255,13 +1657,17 @@ function initOrbUI() {
     document.addEventListener('click', onInteract);
 
     document.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
         if (e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'x') {
             cancelAutoHide();
             const isOpen = document.body.classList.toggle('ui-open');
             orb.classList.toggle('active', isOpen);
+            orb.setAttribute('aria-expanded', String(isOpen));
             if (isOpen) {
                 const contextNote = document.getElementById('context-note');
                 if (contextNote) contextNote.classList.remove('faded');
+            } else {
+                closeAllPopups();
             }
         }
     });
@@ -1354,12 +1760,19 @@ function initNavSlider() {
 
     centerActiveNavItems();
 
-    // Re-sync on resize & scroll
+    // Re-sync on resize & scroll (throttled via rAF to avoid scroll layout thrash)
     window.addEventListener('resize', () => {
         centerActiveNavItems();
         syncScaleBar();
     });
-    container.addEventListener('scroll', syncScaleBar);
+    let navScrollRaf = 0;
+    container.addEventListener('scroll', () => {
+        if (navScrollRaf) return;
+        navScrollRaf = requestAnimationFrame(() => {
+            navScrollRaf = 0;
+            syncScaleBar();
+        });
+    }, { passive: true });
 }
 
 // ============ PAGE TRANSITION (FADE ONLY) ============
@@ -1401,7 +1814,10 @@ function checkWebGLSupport() {
             console.log('[Waveism] WebGL Renderer:', renderer);
         }
 
-        return { supported: true, gl };
+        const loseExt = gl.getExtension('WEBGL_lose_context');
+        if (loseExt) loseExt.loseContext();
+
+        return { supported: true };
     } catch (e) {
         console.error('[Waveism] WebGL Error:', e);
         return { supported: false, error: e.message };
@@ -1565,7 +1981,10 @@ function parseEquationTerms(equationEl) {
 function initEquationInteractivity() {
     document.querySelectorAll('.equation').forEach(parseEquationTerms);
 
-    // Watch for dynamic content
+    // Watch for dynamic content scoped to equation container (avoids whole-body observation)
+    const observeTarget = document.querySelector('.info-panel') || document.getElementById('equation');
+    if (!observeTarget) return;
+
     const observer = new MutationObserver((mutations) => {
         mutations.forEach(mutation => {
             mutation.addedNodes.forEach(node => {
@@ -1579,7 +1998,7 @@ function initEquationInteractivity() {
         });
     });
 
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(observeTarget, { childList: true, subtree: true });
 }
 
 // ============ FIRST-VISIT ONBOARDING HINT ============
@@ -1630,9 +2049,12 @@ function initSlidersButton() {
     if (!paramsPanel) return;
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'sliders-btn';
+    btn.setAttribute('aria-label', 'Adjust parameters');
+    btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
             <line x1="4" y1="21" x2="4" y2="14"></line>
             <line x1="4" y1="10" x2="4" y2="3"></line>
             <line x1="12" y1="21" x2="12" y2="12"></line>
@@ -1673,7 +2095,7 @@ function initSlidersButton() {
 
         header.innerHTML = `
             <span style="font-family:'JetBrains Mono'; font-size:0.7rem; color:rgba(0,255,255,0.6); text-transform:uppercase; letter-spacing:0.1em;">Parameters</span>
-            <button class="params-close" style="background:none; border:none; color:rgba(0,255,255,0.5); font-size:1.1rem; cursor:pointer;">×</button>
+            <button type="button" class="params-close" aria-label="Close parameters" style="background:none; border:none; color:rgba(0,255,255,0.7); font-size:1.1rem; cursor:pointer;">×</button>
         `;
         paramsPanel.prepend(header);
 
@@ -1693,6 +2115,7 @@ function initSlidersButton() {
         if (!wasOpen) {
             paramsPanel.classList.add('open');
             btn.classList.add('active');
+            btn.setAttribute('aria-expanded', 'true');
             document.body.classList.add('sliders-popup-open');
         }
     });
@@ -1720,9 +2143,12 @@ function initShareButton() {
     if (document.querySelector('.share-btn')) return;
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'share-btn';
+    btn.setAttribute('aria-label', 'Share this page');
+    btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
             <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
             <polyline points="16 6 12 2 8 6"></polyline>
             <line x1="12" y1="2" x2="12" y2="15"></line>
@@ -1747,20 +2173,20 @@ function initShareButton() {
     const popup = document.createElement('div');
     popup.className = 'share-popup';
     const shareIcon = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s" aria-hidden="true">
             <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
             <polyline points="16 6 12 2 8 6"></polyline>
             <line x1="12" y1="2" x2="12" y2="15"></line>
         </svg>`;
 
     const copyIcon = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s" aria-hidden="true">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
         </svg>`;
 
     const nativeIcon = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
             <circle cx="18" cy="19" r="3"></circle>
@@ -1770,21 +2196,21 @@ function initShareButton() {
 
 
     const heartIcon = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon-s" aria-hidden="true">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.84-8.84 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
         </svg>`;
 
     popup.innerHTML = `
         <div class="share-popup-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid rgba(0,255,255,0.2); padding-bottom:8px;">
             <h3 style="margin:0; font-family:'JetBrains Mono'; font-size:0.7rem; color:rgba(0,255,255,0.6); text-transform:uppercase; letter-spacing:2px;">Share Manifold</h3>
-            <button class="share-close" style="background:none; border:none; color:rgba(0,255,255,0.5); font-size:1.1rem; cursor:pointer;">×</button>
+            <button type="button" class="share-close" aria-label="Close share menu" style="background:none; border:none; color:rgba(0,255,255,0.7); font-size:1.1rem; cursor:pointer;">×</button>
         </div>
         <div class="share-popup-content">
             <p class="share-page-title">${document.title}</p>
             <div class="share-options">
-                <button class="share-option" data-action="copy">${copyIcon} Copy Link</button>
-                <button class="share-option" data-action="native">${shareIcon} Share</button>
-                <button class="share-option donate-btn-primary" data-action="donate" style="border-color:#ff00ff; color:#ff00ff; background:rgba(255,0,255,0.1); font-weight:600;">${heartIcon} Support Project</button>
+                <button type="button" class="share-option" data-action="copy">${copyIcon} Copy Link</button>
+                <button type="button" class="share-option" data-action="native">${shareIcon} Share</button>
+                <button type="button" class="share-option donate-btn-primary" data-action="donate" style="border-color:#ff00ff; color:#ff00ff; background:rgba(255,0,255,0.1); font-weight:600;">${heartIcon} Support Project</button>
             </div>
         </div>
     `;
@@ -1811,6 +2237,7 @@ function initShareButton() {
         if (!wasOpen) {
             popup.classList.add('open');
             btn.classList.add('active');
+            btn.setAttribute('aria-expanded', 'true');
             document.body.classList.add('share-popup-open');
         }
     });
@@ -2009,7 +2436,7 @@ window.audioEnabled = localStorage.getItem('wave_audio_enabled') === 'true';
 
 function getMuteIcon() {
     return `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
         <line x1="23" y1="9" x2="17" y2="15"></line>
         <line x1="17" y1="9" x2="23" y2="15"></line>
@@ -2018,7 +2445,7 @@ function getMuteIcon() {
 
 function getVolumeIcon() {
     return `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
         <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
     </svg>`;
@@ -2036,6 +2463,7 @@ function toggleAudioSynth() {
         if (btn) {
             btn.innerHTML = getVolumeIcon();
             btn.classList.add('active');
+            btn.setAttribute('aria-label', 'Mute sound synthesizer');
         }
         WaveAudio.setVolume(0.15);
         WaveAudio.ping(220, 1.2);
@@ -2043,6 +2471,7 @@ function toggleAudioSynth() {
         if (btn) {
             btn.innerHTML = getMuteIcon();
             btn.classList.remove('active');
+            btn.setAttribute('aria-label', 'Enable sound synthesizer');
         }
         WaveAudio.setVolume(0.0, 0.2);
     }
@@ -2057,6 +2486,7 @@ function initAudioButton() {
     if (isIndex) {
         // Landing page setup
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.id = 'audio-synth-btn';
         btn.className = 'info-btn'; // Matches general design
         btn.style.position = 'fixed';
@@ -2064,6 +2494,8 @@ function initAudioButton() {
         btn.style.right = '20px';
         btn.style.zIndex = '100015';
         btn.innerHTML = window.audioEnabled ? getVolumeIcon() : getMuteIcon();
+        btn.title = 'Toggle Sound Synth';
+        btn.setAttribute('aria-label', window.audioEnabled ? 'Mute sound synthesizer' : 'Enable sound synthesizer');
         if (window.audioEnabled) btn.classList.add('active');
         btn.onclick = toggleAudioSynth;
         document.body.appendChild(btn);
@@ -2074,11 +2506,13 @@ function initAudioButton() {
     if (!container) return;
     
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.id = 'audio-synth-btn';
     btn.className = 'share-btn';
     btn.innerHTML = window.audioEnabled ? getVolumeIcon() : getMuteIcon();
     if (window.audioEnabled) btn.classList.add('active');
     btn.title = "Toggle Sound Synth";
+    btn.setAttribute('aria-label', window.audioEnabled ? 'Mute sound synthesizer' : 'Enable sound synthesizer');
     btn.onclick = toggleAudioSynth;
     container.appendChild(btn);
 }
@@ -2110,9 +2544,11 @@ window.addEventListener('click', () => {
 // so readyState is always 'loading' here — keeping two divergent lists meant
 // anything listed only in the 'else' branch never ran on any page.
 function initSharedUI() {
+    document.body.classList.toggle('sim-paused', WaveSimControl.paused);
     initOrbUI();
     initInfoModal();
     initAudioButton();
+    initPauseButton();
     initOscilloscope();
     initPageTransition();
     initNavSlider();
@@ -2127,9 +2563,17 @@ function initSharedUI() {
     const pageId = (window.location.pathname.split('/').pop() || 'index').replace('.html', '');
     initRelatedConcepts(pageId);
 
-    // Initialize StarField if container exists
-    const starContainer = document.getElementById('three-container') || document.getElementById('background-stars');
+    // Initialize StarField behind WebGL container (#background-stars first)
+    const starContainer = document.getElementById('background-stars') || document.getElementById('three-container');
     if (starContainer) initGlobalStarField(starContainer.id);
+
+    // Ensure deep-linked module pages also register the Service Worker
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+        const swPath = window.location.pathname.includes('/modules/') ? '../sw.js' : './sw.js';
+        if (!navigator.serviceWorker.controller) {
+            navigator.serviceWorker.register(swPath).catch(() => { /* ignore SW registration errors */ });
+        }
+    }
 
     setTimeout(centerActiveNavItems, 100);
 }
