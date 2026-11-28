@@ -355,7 +355,7 @@ test.describe('Spiral body on touch screens (not frozen)', () => {
         await context.close();
     });
 
-    test('a finger carries the spiral, and idling dollies the camera into it until the spheres are gone', async ({ browser }) => {
+    test('a finger carries the spiral and leaves it there; idling dollies the camera into it until the spheres are gone', async ({ browser }) => {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         const page = await context.newPage();
         await page.goto('/');
@@ -369,8 +369,6 @@ test.describe('Spiral body on touch screens (not frozen)', () => {
         const cdp = await context.newCDPSession(page);
         const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
             cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-        await page.waitForTimeout(500);
-        const rest = await centre();
         await touch('touchStart', 330, 800);
         await touch('touchMove', 316, 786);
         await page.waitForTimeout(250);
@@ -378,22 +376,10 @@ test.describe('Spiral body on touch screens (not frozen)', () => {
         expect(Math.hypot(held.x - 316, held.y - 786)).toBeLessThan(3);
         await touch('touchEnd', 316, 786);
 
-        // It glides home well before the idle dolly (1.6 s after release) begins. Its place moves with
-        // the atlas (which turned toward the finger), so compare with the current resting place
-        const distanceHome = () =>
-            page.evaluate(() => {
-                const el = document.querySelector('.fib-cursor') as HTMLElement;
-                const b = el.querySelector('.fib-cursor-svg')!.getBoundingClientRect();
-                return Math.hypot(b.x + b.width / 2 - +el.dataset.restX!, b.y + b.height / 2 - +el.dataset.restY!);
-            });
-        await expect.poll(distanceHome, { timeout: 1400, intervals: [100] }).toBeLessThan(24);
-        const home = await centre();
-        const place = await page.locator('.fib-cursor').evaluate((el) => ({
-            x: +(el as HTMLElement).dataset.restX!,
-            y: +(el as HTMLElement).dataset.restY!,
-        }));
-        expect(Math.hypot(home.x - 316, home.y - 786), 'spiral left the release point').toBeGreaterThan(300);
-        expect(Math.hypot(place.x - rest.x, place.y - rest.y), 'resting place stays in the ring').toBeLessThan(220);
+        // It stays exactly where the finger left it (no snapping back to the ring)
+        await page.waitForTimeout(900);
+        const left = await centre();
+        expect(Math.hypot(left.x - 316, left.y - 786), 'spiral stays where it was released').toBeLessThan(3);
 
         // Idle: the silence dolly flies into the spiral; every sphere leaves the screen
         await expect

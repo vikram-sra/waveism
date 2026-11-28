@@ -1095,29 +1095,9 @@ body {
     transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.fib-cursor.is-body::before {
-    /* Glass disc behind the resting spiral, matching the sphere bodies around it */
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: var(--fib-body, 56px);
-    height: var(--fib-body, 56px);
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    opacity: var(--fib-disc, 1);
-    background:
-        radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.16), transparent 42%),
-        radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 16%, rgba(4, 8, 15, 0.92)) 0%, rgba(4, 8, 15, 0.95) 72%);
-    box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-        0 0 22px color-mix(in srgb, var(--accent) 28%, transparent),
-        0 12px 26px rgba(0, 0, 0, 0.55);
-}
-
 .fib-cursor.is-body .fib-cursor-svg {
-    /* Touch screens: the spiral is a resting body of the atlas, lit like the spheres around it */
-    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent));
+    /* Touch screens: just the glowing spiral, no disc */
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 65%, transparent));
 }
 
 .fib-cursor.is-interactive .fib-cursor-svg {

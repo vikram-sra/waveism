@@ -185,6 +185,8 @@ export class ScaleAtlasHome {
 
     /** Sphere under the mouse or keyboard focus: the atlas holds still so it is easy to hit. */
     private holdId: string | null = null;
+    /** Touch screens: whether the layout still keeps a place free for the resting spiral. */
+    private spiralHoleOpen = false;
     /** Touch: first tap previews a sphere, a second tap on the same sphere opens it. */
     private armedId: string | null = null;
     private lastPointerType = 'mouse';
@@ -355,7 +357,7 @@ export class ScaleAtlasHome {
 
         const onResize = () => {
             this.updateObstacles();
-            if (window.matchMedia?.('(pointer: fine)').matches !== true) {
+            if (this.spiralHoleOpen) {
                 this.motion.setSpiralRestBody(sphereSizeFor(window.innerWidth, window.innerHeight));
             }
             this.renderNodes();
@@ -385,7 +387,8 @@ export class ScaleAtlasHome {
         // Touch screens: the spiral rests at the heart of the scale-free ring as a sphere-sized body,
         // so the layout keeps every sphere off it (desktop: the spiral is the mouse pointer instead)
         const touchSpiral = window.matchMedia?.('(pointer: fine)').matches !== true;
-        this.motion.setSpiralRestBody(touchSpiral ? sphereSizeFor(window.innerWidth, window.innerHeight) : 0);
+        this.spiralHoleOpen = touchSpiral && (this.getCursor()?.isResting() ?? true);
+        this.motion.setSpiralRestBody(this.spiralHoleOpen ? sphereSizeFor(window.innerWidth, window.innerHeight) : 0);
         const existing = this.getCursor();
         if (existing) this.attachCursor(existing);
         this.updateObstacles();
@@ -492,8 +495,15 @@ export class ScaleAtlasHome {
             ndcY: dolly.ndcY,
         });
 
-        // Touch screens: the spiral body follows its place in the atlas as the atlas moves
-        cursor?.syncToRest(dt);
+        // Touch screens: the resting spiral moves with its place in the atlas; once a finger has
+        // carried it elsewhere, its place in the layout is released and the ring closes up smoothly
+        if (cursor?.isTouchMode()) {
+            cursor.syncToRest(dt);
+            if (!cursor.isResting() && this.spiralHoleOpen) {
+                this.spiralHoleOpen = false;
+                this.motion.setSpiralRestBody(0);
+            }
+        }
 
         const liveCoords: Array<{ id: string; x: number; y: number; scale: number; lock: number; color: string }> = [];
 

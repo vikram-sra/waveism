@@ -69,13 +69,47 @@ describe('Phase 5 AdaptiveDprController', () => {
         expect(dpr).toBeLessThan(2.5);
         expect(dpr).toBeGreaterThanOrEqual(1.0);
 
-        // Sustained fast frames (~10ms) step back up toward nativeDpr
+        // Sustained fast frames (~10ms) step back up toward nativeDpr — slowly (after a cooldown and
+        // ~3 s of fast frames), because each change reallocates the backbuffer and is itself a hitch
         let recovered = dpr;
-        for (let i = 0; i < 200; i++) {
+        for (let i = 0; i < 400; i++) {
             recovered = ctrl.recordFrame(10);
         }
         expect(recovered).toBeGreaterThan(dpr);
-        expect(recovered).toBeLessThanOrEqual(2.5);
+        // Never climbs back to the resolution that was measured as too slow
+        expect(recovered).toBeLessThan(2.5);
+    });
+
+    it('ignores a brief hitch, and recovers after a genuine drop on a vsync-locked 60 Hz screen', () => {
+        const ctrl = new AdaptiveDprController(2, { maxDpr: 2 });
+        // Shader-compile style hitch, then steady vsync frames: no drop at all
+        for (const ms of [150, 150, 150]) ctrl.recordFrame(ms);
+        for (let i = 0; i < 2000; i++) ctrl.recordFrame(16.67);
+        expect(ctrl.getCurrentDpr()).toBe(2);
+
+        // A genuinely slow stretch drops once; ~10 s steady at vsync later earns a step back up
+        for (let i = 0; i < 120; i++) ctrl.recordFrame(32);
+        const dropped = ctrl.getCurrentDpr();
+        expect(dropped).toBeLessThan(2);
+        for (let i = 0; i < 900; i++) ctrl.recordFrame(16.67);
+        expect(ctrl.getCurrentDpr()).toBeGreaterThan(dropped);
+    });
+
+    it('drops in one decisive step and never oscillates between resolutions', () => {
+        const ctrl = new AdaptiveDprController(2);
+        const changes: number[] = [];
+        let prev = ctrl.getCurrentDpr();
+        // A device that renders 2× DPR at ~36 ms and runs fast whenever DPR ≤ 1.5
+        for (let i = 0; i < 6000; i++) {
+            const d = ctrl.getCurrentDpr();
+            const next = ctrl.recordFrame(d > 1.5 ? 36 : 11);
+            if (next !== prev) changes.push(next);
+            prev = next;
+        }
+        // One cut straight to a sustainable DPR (≈ 2·√(16.7/36) ≈ 1.36), then at most one step back up
+        expect(changes[0]).toBeLessThanOrEqual(1.5);
+        expect(changes.length).toBeLessThanOrEqual(2);
+        expect(ctrl.getCurrentDpr()).toBeLessThanOrEqual(1.75);
     });
 });
 
