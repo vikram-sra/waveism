@@ -78,7 +78,7 @@ export const WAVE_THEORY_MODES: ModeSpec[] = [
             max: 16,
             step: 0.5,
             defaultValue: 10,
-            unit: 'σ₀',
+            unit: ' σ₀',
             decimals: 1,
         },
         sources: [

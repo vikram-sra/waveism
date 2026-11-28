@@ -353,7 +353,7 @@ describe('Resonance · scene fuzz, sources and catalog', () => {
         expect(tiers).toEqual({ cymatics: 'established', gravity: 'established', pilot: 'open_question', neural: 'established' });
     });
 
-    it('sits in the scale-free ring (Option A) with four modes, keeping the 46-mode total', () => {
+    it('sits in the scale-free ring (Option A) with four modes', () => {
         const meta = MODULE_CATALOG.find((m) => m.id === 'resonance')!;
         expect(meta.scaleLabel).toBe('Scale-Free');
         expect(meta.scaleOrder).toBe(-6);

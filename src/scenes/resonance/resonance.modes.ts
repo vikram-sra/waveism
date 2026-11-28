@@ -115,7 +115,7 @@ export const RESONANCE_MODES: ModeSpec[] = [
             max: 3.2,
             step: 0.1,
             defaultValue: 2.0,
-            unit: 's⁻¹',
+            unit: ' s⁻¹',
             decimals: 1,
         },
         sources: [

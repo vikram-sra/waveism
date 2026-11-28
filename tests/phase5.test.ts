@@ -80,7 +80,7 @@ describe('Phase 5 AdaptiveDprController', () => {
 });
 
 describe('Phase 5 All 13 SceneModules Lifecycle & Slider/TimeScale Boundary Fuzzer', () => {
-    it('mounts cleanly, survives extreme slider/pointer/NaN inputs across all 46 modes, and disposes with 0 leftover scene nodes', async () => {
+    it('mounts cleanly, survives extreme slider/pointer/NaN inputs across all 47 modes, and disposes with 0 leftover scene nodes', async () => {
         const entries: Array<{ id: string; load: () => Promise<SceneModule> }> = [
             { id: 'home', load: async () => new WaveManifoldScene() },
             ...Object.values(SCENE_REGISTRY).map((e) => ({ id: e.id, load: e.load })),

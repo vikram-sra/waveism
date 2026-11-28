@@ -28,7 +28,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Resonance | Waveism',
             description:
-                '3D Chladni nodal eigenstates, Peters–Mathews binary gravitational inspiral waves, de Broglie–Bohm pilot ripples, and Kuramoto coupled neural oscillators.',
+                '3D Chladni nodal eigenstates, Peters–Mathews binary gravitational inspiral waves, de Broglie–Bohm pilot ripples, and Kuramoto phase synchrony.',
         },
     ],
     [
