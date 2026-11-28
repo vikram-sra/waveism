@@ -12,21 +12,16 @@ Thank you for your interest in contributing to **Waveism**! This project aims to
    cd waveism
    ```
 
-2. **Run a local server**
-   
-   No build step required! Just serve the files:
-   
+2. **Install and run the dev server** (Node.js 22+)
+
    ```bash
-   # Python 3
-   python3 -m http.server 8000
-   
-   # Node.js
-   npx serve .
+   npm install
+   npm run dev
    ```
 
 3. **Open in browser**
-   
-   Navigate to `http://localhost:8000`
+
+   Navigate to `http://localhost:5173`. Before opening a PR, run `npm run verify` (typecheck, tests, build, budgets, source guards).
 
 ---
 
@@ -72,14 +67,14 @@ Thank you for your interest in contributing to **Waveism**! This project aims to
 - Keep mobile-responsive with `@media` queries
 
 ### JavaScript
-- Vanilla JS preferred (no frameworks)
-- Use ES6+ features (arrow functions, const/let, template literals)
+- Strict TypeScript, no UI framework
+- Read [AGENTS.md](AGENTS.md) for architecture and the hard rules every change must follow
 - Comment complex physics calculations
 - Keep Three.js visualizations performant
 
 ### File Structure
-- New visualizations go in root as `{concept}.html`
-- Shared utilities in `components/`
+- New visualizations are `SceneModule`s in `src/scenes/<id>/`, with physics kernels in `src/physics/`
+- Shell/UI code lives in `src/shell/`; run `npm run verify` before opening a PR
 - Assets in `assets/` or `icons/`
 
 ---

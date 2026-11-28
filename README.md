@@ -12,30 +12,29 @@
 | Category | Details |
 |----------|---------|
 | **Type** | Progressive Web App (PWA) |
-| **Stack** | HTML5, CSS3, JavaScript, Three.js, WebGL |
-| **Design** | Cyberpunk/Sci-Fi aesthetic with glitch overlays |
-| **Platform** | iOS optimized, responsive web |
-| **Navigation** | Horizontal scroll reel with infinite loop |
+| **Stack** | Vite 6, strict TypeScript, Three.js r172 (WebGL2), no UI framework |
+| **Design** | Dark 3D atlas with three epistemic tiers: Established, Open Question, Waveism Metaphor |
+| **Platform** | Desktop, tablet and phone; installable, works offline |
+| **Navigation** | 3D home atlas ordered by physical scale → one route per module (`/modules/<id>`) |
 
 ---
 
 ## ◈ Visualization Modules
 
-| Module | File | Question Explored | Domain |
+| Module | Route | Question Explored | Domain |
 |--------|------|-------------------|--------|
-| **Quantum** | `quantum.html` | Can you be in two places? | Wave function, superposition |
-| **Uncertainty** | `uncertainty.html` | Is reality fundamentally blurry? | Heisenberg's limit |
-| **Waveism** | `wave_theory.html` | Is everything just a vibration? | Oscillatory reality |
-| **Resonance** | `resonance.html` | Why does energy amplify? | Interference, entrainment |
-| **Chaos** | `chaos.html` | Can a butterfly cause a storm? | Strange attractors |
-| **Arrow** | `arrow.html` | Why can't we reverse time? | Entropy, thermodynamics |
-| **Fabric** | `fabric.html` | What is empty space made of? | Metric tensor |
-| **Wormhole** | `wormhole.html` | Are there shortcuts in space? | Topological bridges |
-| **Spacetime** | `spacetime.html` | Is the future already written? | 4D continuum, worldlines |
-| **Black Hole** | `blackhole.html` | What happens if you fall in? | Singularities, curvature |
-| **Expansion** | `expansion.html` | Where is the universe going? | Cosmic acceleration |
-| **Cosmic** | `cosmic.html` | What does the universe look like? | Galactic filaments |
-| **Create Wave** | (interactive) | Can you trigger a ripple? | Force feedback canvas |
+| **Quantum** | `/modules/quantum` | Can you be in two places? | Wave function, superposition |
+| **Uncertainty** | `/modules/uncertainty` | Is reality fundamentally blurry? | Heisenberg's limit |
+| **Waveism** | `/modules/wave_theory` | Is everything just a vibration? | Oscillatory reality |
+| **Resonance** | `/modules/resonance` | Why does energy amplify? | Interference, entrainment |
+| **Chaos** | `/modules/chaos` | Can a butterfly cause a storm? | Strange attractors |
+| **Arrow** | `/modules/arrow` | Why can't we reverse time? | Entropy, thermodynamics |
+| **Fabric** | `/modules/fabric` | What is empty space made of? | Metric tensor |
+| **Wormhole** | `/modules/wormhole` | Are there shortcuts in space? | Topological bridges |
+| **Spacetime** | `/modules/spacetime` | Is the future already written? | 4D continuum, worldlines |
+| **Black Hole** | `/modules/blackhole` | What happens if you fall in? | Singularities, curvature |
+| **Expansion** | `/modules/expansion` | Where is the universe going? | Cosmic acceleration |
+| **Cosmic** | `/modules/cosmic` | What does the universe look like? | Galactic filaments |
 
 ---
 
@@ -43,14 +42,16 @@
 
 | Path | Purpose |
 |------|---------|
-| `index.html` | Main reel interface with all phase cards |
-| `modules/` | Individual visualization pages (quantum, arrow, chaos, etc.) |
-| `components/shared.js` | Shared utilities: navigation, starfield, 3D projection, drag/zoom handlers |
-| `components/shared.css` | Global styles: navigation, theory tabs, modals, parameter panels |
-| `components/physics_ontology.js` | Physics concept ontology system |
-| `components/hamiltonian_physics.js` | Hamiltonian mechanics simulation |
-| `icons/` | PWA icons (180px – 512px) |
-| `manifest.json` | PWA manifest for standalone install |
+| `index.html` | Single-page entry (`/src/main.ts`) |
+| `src/main.ts` | Router: home ⇄ `/modules/<id>`, view transitions, service worker |
+| `src/engine/` | One persistent WebGL renderer, camera rig, pointer input, adaptive DPR, GPU disposal registry |
+| `src/scenes/<id>/` | One `SceneModule` per module plus its modes (equations, sliders, epistemic tier, sources) |
+| `src/physics/` | Pure `Float64Array` simulation kernels, unit-tested without a browser |
+| `src/ontology/` | Module catalog, epistemic tiers, LaTeX equations compiled to MathML at build time |
+| `src/shell/` | Home scale atlas, module HUD, Fibonacci silence spiral, styles |
+| `tests/` | Vitest physics conservation, lifecycle fuzzing, VRAM swap stress, layout behaviour |
+| `scripts/` | Bundle budgets, SEO prerendering, agent wrapper sync |
+| `agents/`, `AGENTS.md` | AI agent team (spec auditor, implementer, QA verifier) and shared brief |
 
 ---
 
@@ -58,33 +59,28 @@
 
 | Feature | Implementation |
 |---------|----------------|
-| **Infinite Scroll** | Clone first/last sections for seamless looping |
-| **3D Visualizations** | Canvas 2D + Three.js WebGL renders |
-| **Parallax Starfield** | Multi-layer depth simulation |
-| **Force Feedback** | "Create Wave" touch/force interaction |
-| **Scanline Overlay** | Retro CRT glitch effect |
-| **Manifesto Gate** | Thesis + disclaimer overlay with localStorage opt-out |
-| **Boyer–Lindquist Disk & Redshift** | Orbital velocity `Ω = √(GM/r³)` with `√(1 - 1.5 rₛ/r)` photon redshift |
-| **PWA Support** | Installable, offline-capable manifest |
-| **iOS Safe Areas** | `env(safe-area-inset-*)` padding |
+| **3D Scale Atlas** | Home spheres sit on a Planck → cosmic-web ruler; the pointer turns the atlas and reads out its scale |
+| **Single WebGL Context** | Scenes swap inside one renderer; GPU resources are reference-counted and disposed |
+| **Build-time MathML** | `temml` compiles every equation to native `<math>`, with no math runtime in the browser |
+| **Epistemic Tiers** | Every mode is labelled Established, Open Question, or Waveism Metaphor |
+| **Zero idle cost** | Rendering stops when a scene is settled or the tab is hidden |
+| **PWA** | Workbox service worker; installable and works offline |
+| **Strict CSP** | 100 % self-hosted (`default-src 'self'`) |
 
 ---
 
 ## ► Getting Started
 
 ```bash
-# Run verification checks and start the local server (requires Node.js)
-./run.mjs
-
-# Or run individual commands
-./run.mjs verify
-./run.mjs serve --port 8000
-
-# Any generic static server also works — no build step required
-python3 -m http.server 8000
+npm install
+npm run dev        # Vite dev server
+npm test           # physics & lifecycle tests
+npm run verify     # full release gate: typecheck, tests, build, budgets, source guards, agent sync
+npm run build      # production build in dist/
+./run.mjs serve    # serve the built dist/ locally
 ```
 
-Then open [http://localhost:8000](http://localhost:8000).
+Then open [http://localhost:5173](http://localhost:5173) (dev) or [http://localhost:8000](http://localhost:8000) (`./run.mjs serve`).
 
 ---
 
@@ -137,7 +133,7 @@ This project is **scientific communication**, not a physics engine. All establis
 
 Content labeled **"Waveism"** represents speculative interpretive bridges between established theories.
 
-A manifesto/disclaimer overlay appears on the homepage to clearly frame this distinction for visitors. Users may opt out of seeing it again via a checkbox.
+Every mode carries one of three badges (Established, Open Question, Waveism Metaphor); the **Key** button on the home screen explains them.
 
 ### Accuracy Audit
 The codebase has undergone a physics accuracy audit verifying:

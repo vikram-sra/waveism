@@ -63,11 +63,11 @@ function formatPow10(exponent: number): string {
     return `10${String(e).replace(/[-0-9]/g, (c) => SUPERSCRIPT[c] ?? c)}`;
 }
 
-function isScaleFree(scaleLabel: string): boolean {
+export function isScaleFree(scaleLabel: string): boolean {
     return !/^10/.test(scaleLabel.trim());
 }
 
-function buildScaleInfo(): Map<string, ScaleInfo> {
+export function buildScaleInfo(): Map<string, ScaleInfo> {
     return new Map(
         MODULE_CATALOG.map((m) => [m.id, { scaleOrder: m.scaleOrder, scaleFree: isScaleFree(m.scaleLabel) }]),
     );

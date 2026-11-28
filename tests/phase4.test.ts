@@ -210,12 +210,11 @@ describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () =
         cosmic: COSMIC_MODES,
     };
 
-    it('marks all 12 catalog entries ported, registered in SCENE_REGISTRY, and backed by compiled MathML across all 46 modes', async () => {
+    it('registers all 12 catalog entries in SCENE_REGISTRY, and backed by compiled MathML across all 46 modes', async () => {
         expect(MODULE_CATALOG.length).toBe(12);
         let totalModes = 0;
 
         for (const mod of MODULE_CATALOG) {
-            expect(mod.ported).toBe(true);
             expect(SCENE_REGISTRY[mod.id]).toBeDefined();
             expect(getEquationMathML(mod.id)).toContain('<math');
 

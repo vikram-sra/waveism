@@ -1,6 +1,6 @@
 ---
 name: physics-qa-verifier
-description: Independent verifier for Waveism changes. Use after any scene, physics, shell or copy change, before committing. Runs the typecheck, test, build, budget and legacy gates, and audits disposal, frame-rate independence, slider safety and epistemic labelling. Reports pass/fail with evidence; never edits files.
+description: Independent verifier for Waveism changes. Use after any scene, physics, shell or copy change, before committing. Runs the typecheck, test, build, budget and source-guard gates, and audits disposal, frame-rate independence, slider safety and epistemic labelling. Reports pass/fail with evidence; never edits files.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -38,7 +38,7 @@ Gates
 - tests: N passed / M failed  (name each failure + first assertion line)
 - build: PASS/FAIL
 - budgets: shell=… three=… initial=… maxScene=…  PASS/FAIL
-- legacy verify: PASS/FAIL
+- source guards (run.mjs verify): PASS/FAIL
 - agents:check: PASS/FAIL
 
 Findings (most severe first)
