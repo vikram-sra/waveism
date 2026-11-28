@@ -144,6 +144,182 @@ export function chladniAmplitude(x: number, y: number, m: number, n: number): nu
     return Math.cos(m * Math.PI * x) * Math.cos(n * Math.PI * y) - Math.cos(n * Math.PI * x) * Math.cos(m * Math.PI * y);
 }
 
+/**
+ * Analytic gradient (∂A/∂x, ∂A/∂y) of the membrane Chladni amplitude on the unit square.
+ * Writes into `out[0..1]` and returns A itself.
+ */
+export function chladniGradient(x: number, y: number, m: number, n: number, out: Float64Array): number {
+    const mp = m * Math.PI;
+    const np = n * Math.PI;
+    const cmx = Math.cos(mp * x), smx = Math.sin(mp * x);
+    const cnx = Math.cos(np * x), snx = Math.sin(np * x);
+    const cmy = Math.cos(mp * y), smy = Math.sin(mp * y);
+    const cny = Math.cos(np * y), sny = Math.sin(np * y);
+    out[0] = -mp * smx * cny + np * snx * cmy;
+    out[1] = -np * cmx * sny + mp * cnx * smy;
+    return cmx * cny - cnx * cmy;
+}
+
+/** Upper bound G_max² = 2π²(m+n)² on |∇A|² for the membrane Chladni amplitude. */
+export function chladniGradMaxSq(m: number, n: number): number {
+    const s = Math.PI * (m + n);
+    return 2 * s * s;
+}
+
+/** Grain mobility μ = 2.5 / G_max² (stable explicit gradient flow for dt < 0.4). */
+export function chladniMobility(m: number, n: number): number {
+    return 2.5 / chladniGradMaxSq(m, n);
+}
+
+const chladniScratch = new Float64Array(2);
+
+/**
+ * One explicit gradient-flow step dx/dt = −μ ∇(A²) = −2μA∇A for interleaved (x, y) grains
+ * on the unit square, clamped to [lo, 1 − lo]. Recompute μ per mode (m, n).
+ */
+export function chladniGrainStep(uv: Float64Array, m: number, n: number, dt: number, lo = 0): void {
+    const k = 2 * chladniMobility(m, n) * dt;
+    const hi = 1 - lo;
+    for (let i = 0; i < uv.length; i += 2) {
+        const a = chladniGradient(uv[i], uv[i + 1], m, n, chladniScratch);
+        const x = uv[i] - k * a * chladniScratch[0];
+        const y = uv[i + 1] - k * a * chladniScratch[1];
+        uv[i] = x < lo ? lo : x > hi ? hi : x;
+        uv[i + 1] = y < lo ? lo : y > hi ? hi : y;
+    }
+}
+
+/**
+ * Bohm guidance velocity v = Im(∇ψ/ψ) (ħ/m = 1, display units) for a 2-D superposition of
+ * outgoing waves ψ = Σ_j e^{ik r_j}/√r_j. |ψ|² is floored at nodes. Writes v into `out[0..1]`.
+ */
+export function bohmVelocity2D(
+    x: number,
+    y: number,
+    k: number,
+    srcX: ArrayLike<number>,
+    srcY: ArrayLike<number>,
+    out: Float64Array,
+    floor = 1e-9,
+): void {
+    let re = 0, im = 0, gxr = 0, gxi = 0, gyr = 0, gyi = 0;
+    for (let j = 0; j < srcX.length; j++) {
+        const dx = x - srcX[j];
+        const dy = y - srcY[j];
+        const r = Math.max(1e-6, Math.hypot(dx, dy));
+        const a = 1 / Math.sqrt(r);
+        const c = Math.cos(k * r) * a;
+        const s = Math.sin(k * r) * a;
+        // ∂ψ/∂r = (ik − 1/(2r)) ψ_j
+        const dRe = -0.5 / r * c - k * s;
+        const dIm = -0.5 / r * s + k * c;
+        re += c;
+        im += s;
+        gxr += dRe * dx / r; gxi += dIm * dx / r;
+        gyr += dRe * dy / r; gyi += dIm * dy / r;
+    }
+    const rho = Math.max(floor, re * re + im * im);
+    // Im(ψ* ∇ψ) / |ψ|²
+    out[0] = (re * gxi - im * gxr) / rho;
+    out[1] = (re * gyi - im * gyr) / rho;
+}
+
+/** Kuramoto order parameter R e^{iψ} = (1/N) Σ e^{iθ_j}. Writes [R, ψ] into `out` and returns R. */
+export function kuramotoOrder(theta: ArrayLike<number>, out?: Float64Array): number {
+    let c = 0, s = 0;
+    for (let i = 0; i < theta.length; i++) {
+        c += Math.cos(theta[i]);
+        s += Math.sin(theta[i]);
+    }
+    const n = Math.max(1, theta.length);
+    const r = Math.hypot(c, s) / n;
+    if (out) {
+        out[0] = r;
+        out[1] = Math.atan2(s, c);
+    }
+    return r;
+}
+
+function kuramotoRhs(theta: Float64Array, omega: Float64Array, K: number, d: Float64Array, ord: Float64Array): void {
+    kuramotoOrder(theta, ord);
+    const kr = K * ord[0];
+    const psi = ord[1];
+    for (let i = 0; i < theta.length; i++) d[i] = omega[i] + kr * Math.sin(psi - theta[i]);
+}
+
+/** Reusable RK4 scratch for `kuramotoStep` (5 × N doubles). */
+export function createKuramotoScratch(n: number): Float64Array {
+    return new Float64Array(5 * n + 2);
+}
+
+/**
+ * One RK4 step of the mean-field Kuramoto model θ̇_i = ω_i + K R sin(ψ − θ_i)
+ * (≡ ω_i + (K/N) Σ_j sin(θ_j − θ_i)). Allocation-free when `scratch` is supplied. Returns R.
+ */
+export function kuramotoStep(
+    theta: Float64Array,
+    omega: Float64Array,
+    K: number,
+    dt: number,
+    scratch: Float64Array = createKuramotoScratch(theta.length),
+): number {
+    const n = theta.length;
+    const k1 = scratch.subarray(0, n);
+    const k2 = scratch.subarray(n, 2 * n);
+    const k3 = scratch.subarray(2 * n, 3 * n);
+    const k4 = scratch.subarray(3 * n, 4 * n);
+    const tmp = scratch.subarray(4 * n, 5 * n);
+    const ord = scratch.subarray(5 * n, 5 * n + 2);
+    if (!(dt > 0) || !Number.isFinite(K)) return kuramotoOrder(theta);
+    kuramotoRhs(theta, omega, K, k1, ord);
+    for (let i = 0; i < n; i++) tmp[i] = theta[i] + 0.5 * dt * k1[i];
+    kuramotoRhs(tmp, omega, K, k2, ord);
+    for (let i = 0; i < n; i++) tmp[i] = theta[i] + 0.5 * dt * k2[i];
+    kuramotoRhs(tmp, omega, K, k3, ord);
+    for (let i = 0; i < n; i++) tmp[i] = theta[i] + dt * k3[i];
+    kuramotoRhs(tmp, omega, K, k4, ord);
+    const twoPi = 2 * Math.PI;
+    for (let i = 0; i < n; i++) {
+        const t = theta[i] + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+        theta[i] = t - twoPi * Math.floor(t / twoPi);
+    }
+    return kuramotoOrder(theta);
+}
+
+/**
+ * Full-locking threshold K_L of the finite Kuramoto model for natural frequencies ω:
+ * the smallest K admitting a phase-locked state, K_L = min_{u ≥ max|Δω|} u / R(u) with
+ * R(u) = (1/N) Σ √(1 − (Δω_i/u)²) and Δω_i = ω_i − ⟨ω⟩ (⟨ω⟩ computed from the array).
+ */
+export function kuramotoLockingThreshold(omega: ArrayLike<number>): number {
+    const n = omega.length;
+    if (n < 2) return 0;
+    let mean = 0;
+    for (let i = 0; i < n; i++) mean += omega[i];
+    mean /= n;
+    let dMax = 0;
+    for (let i = 0; i < n; i++) dMax = Math.max(dMax, Math.abs(omega[i] - mean));
+    if (dMax === 0) return 0;
+    const f = (u: number): number => {
+        let r = 0;
+        for (let i = 0; i < n; i++) {
+            const x = (omega[i] - mean) / u;
+            r += Math.sqrt(Math.max(0, 1 - x * x));
+        }
+        return u / (r / n);
+    };
+    // u/R(u) is unimodal on [dMax, ∞): golden-section search on a bracket
+    let a = dMax, b = dMax * 4;
+    const g = (Math.sqrt(5) - 1) / 2;
+    let c = b - g * (b - a), d = a + g * (b - a);
+    let fc = f(c), fd = f(d);
+    for (let it = 0; it < 80; it++) {
+        if (fc < fd) { b = d; d = c; fd = fc; c = b - g * (b - a); fc = f(c); }
+        else { a = c; c = d; fc = fd; d = a + g * (b - a); fd = f(d); }
+    }
+    return Math.min(f(dMax), f(0.5 * (a + b)));
+}
+
 /** Peters-Mathews inspiral shrinkage dr/dt = -k / r^3. */
 export function petersMathewsDrDt(r: number, chirpConstant = 85): number {
     const safeR = Math.max(1.2, r);
