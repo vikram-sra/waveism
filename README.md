@@ -49,9 +49,7 @@
 | `components/shared.css` | Global styles: navigation, theory tabs, modals, parameter panels |
 | `components/physics_ontology.js` | Physics concept ontology system |
 | `components/hamiltonian_physics.js` | Hamiltonian mechanics simulation |
-| `components/wave_sim.js` | Wave physics simulation engine |
-| `components/knowledge_graph.js` | Knowledge graph visualization |
-| `icons/` | PWA icons (152px – 512px) |
+| `icons/` | PWA icons (180px – 512px) |
 | `manifest.json` | PWA manifest for standalone install |
 
 ---
@@ -66,7 +64,7 @@
 | **Force Feedback** | "Create Wave" touch/force interaction |
 | **Scanline Overlay** | Retro CRT glitch effect |
 | **Manifesto Gate** | Thesis + disclaimer overlay with localStorage opt-out |
-| **Gravitational Time Dilation** | Disk particles slow near the Schwarzschild radius |
+| **Boyer–Lindquist Disk & Redshift** | Orbital velocity `Ω = √(GM/r³)` with `√(1 - 1.5 rₛ/r)` photon redshift |
 | **PWA Support** | Installable, offline-capable manifest |
 | **iOS Safe Areas** | `env(safe-area-inset-*)` padding |
 
@@ -75,10 +73,15 @@
 ## ► Getting Started
 
 ```bash
-# Simply serve any HTTP server — no build step required
+# Run verification checks and start the local server (requires Node.js)
+./run.mjs
+
+# Or run individual commands
+./run.mjs verify
+./run.mjs serve --port 8000
+
+# Any generic static server also works — no build step required
 python3 -m http.server 8000
-# or
-npx serve .
 ```
 
 Then open [http://localhost:8000](http://localhost:8000).
@@ -141,5 +144,5 @@ The codebase has undergone a physics accuracy audit verifying:
 - ✅ Heisenberg uncertainty (`Δx·Δp ≥ ℏ/2`) — correct inverse relationship
 - ✅ Lorenz attractor (σ=10, ρ=28, β=8/3) — canonical parameters with RK4 integration
 - ✅ Double-slit interference — textbook superposition with Fraunhofer intensity
-- ✅ Gravitational time dilation — `√(1 - rₛ/r)` factor on disk particle velocities
+- ✅ Boyer–Lindquist orbital dynamics & redshift — `Ω = √(GM/r³)` with `√(1 - 1.5 rₛ/r)` photon redshift + Doppler beaming
 - ✅ Landauer's principle — Maxwell's Demon equation corrected to `ΔS_erase ≥ k_B ln 2`

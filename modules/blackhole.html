@@ -6,11 +6,14 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Black Hole | Event Horizon Manifold</title>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -52,16 +55,25 @@
 
         .singularity-readout {
             position: fixed;
-            top: 150px;
+            top: 155px;
             left: 50%;
             transform: translateX(-50%);
             font-family: 'JetBrains Mono';
-            font-size: 0.6rem;
-            color: #ff5500;
-            letter-spacing: 0.4em;
-            opacity: 0.6;
+            font-size: 0.65rem;
+            color: #ff7722;
+            letter-spacing: 0.35em;
+            opacity: 0.78;
             pointer-events: none;
             z-index: 10;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 700px) {
+            .singularity-readout {
+                top: 165px;
+                font-size: 0.55rem;
+                letter-spacing: 0.2em;
+            }
         }
 
         #lensing-distortion {
@@ -69,19 +81,16 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: 40vh;
-            height: 40vh;
+            width: 38vh;
+            height: 38vh;
             border-radius: 50%;
             z-index: 5;
             pointer-events: none;
             display: none;
-            /* The Lensing Effect */
-            backdrop-filter: hue-rotate(90deg) invert(1) blur(4px);
-            -webkit-backdrop-filter: hue-rotate(90deg) invert(1) blur(4px);
-            background: radial-gradient(circle, transparent 30%, rgba(255, 85, 0, 0.1) 70%);
-            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
-            transition: all 0.5s ease;
-            mix-blend-mode: hard-light;
+            border: 1px solid rgba(255, 170, 60, 0.22);
+            background: radial-gradient(circle, transparent 42%, rgba(255, 120, 30, 0.14) 68%, transparent 100%);
+            box-shadow: 0 0 45px rgba(255, 100, 20, 0.22);
+            transition: opacity 0.4s ease;
         }
     </style>
 </head>
@@ -129,7 +138,7 @@
         <div class="theory-year" id="theory-year">The Geometry of Compression (1916)</div>
         <div class="equation-box">
             <div class="equation-label" id="equation-label">The Schwarzschild Metric</div>
-            <div class="equation" id="equation">ds² = -(1-rₛ/r)dt² + (1-rₛ/r)⁻¹dr²</div>
+            <div class="equation" id="equation">ds² = -(1-rₛ/r)c²dt² + (1-rₛ/r)⁻¹dr² + r²dΩ²</div>
         </div>
         <div class="theory-facts" id="theory-facts"></div>
     </div>
@@ -160,6 +169,7 @@
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('blackhole');
@@ -168,6 +178,7 @@
         let activeGroup;
         let p1 = 0.3, timeScale = 1.0, time = 0;
         let smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
             'schwarzschild': {
@@ -195,7 +206,7 @@
                 name: 'Kerr Rotating Metric', year: 'Roy Kerr, 1963',
                 equation: 'Δ = r² - 2Mr + a²',
                 equationLabel: 'Kerr Discriminant',
-                equationExpl: 'The horizon condition for a rotating black hole. The parameter "a" represents the angular momentum, which twists and shrinks the event horizon.',
+                equationExpl: 'The horizon condition in geometric units (G = c = 1, where M has units of length rₛ/2). The spin parameter "a" represents angular momentum per unit mass, shrinking the event horizon r₊ = M + √(M² − a²) inside the static-limit ergosphere.',
                 facts: [{ text: 'Frame-Dragging', status: 'yes' }, { text: 'Ergosphere', status: 'yes' }],
                 description: 'The most realistic model for astrophysical black holes. Because the hole rotates, it twists the surrounding spacetime fabric into a vortex—a process known as the Lense-Thirring effect.',
                 concepts: [
@@ -218,7 +229,7 @@
                 equationLabel: 'Accretion Luminosity',
                 equationExpl: 'Mass accretion luminosity. Efficiency (η) represents how much rest-mass energy is converted to light as matter spirals into the abyss.',
                 facts: [{ text: 'X-Ray Intense', status: 'yes' }, { text: 'Plasma Flow', status: 'yes' }],
-                description: 'A brilliant disk of superheated plasma spiraling into the abyss. Friction converts gravitational potential energy into radiation with up to 42% efficiency—dwarfing nuclear fusion.',
+                description: 'A brilliant disk of superheated plasma spiraling into the abyss. Friction converts gravitational potential energy into radiation with ~5.7% efficiency for a non-rotating Schwarzschild hole and up to ~42% for a maximally spinning Kerr hole—dwarfing nuclear fusion.',
                 concepts: [
                     { term: 'ISCO', definition: 'Innermost Stable Circular Orbit. Inside this radius, particles fall directly into the hole.' },
                     { term: 'Eddington Limit', definition: 'The maximum luminosity a black hole can reach before radiation pressure pushes infalling matter away.' }
@@ -233,7 +244,7 @@
                 ]
             },
             'lensing': {
-                name: 'Einstein Rings & Shadow', year: 'Nucl. Deflection',
+                name: 'Einstein Rings & Shadow', year: 'Gravitational Lensing (1919)',
                 equation: 'θ ≈ 4GM/c²b',
                 equationLabel: 'Deflection Angle',
                 equationExpl: 'The Einstein deflection angle. Mass warps spacetime such that light rays are bent, creating visual rings and focusing effects.',
@@ -279,10 +290,7 @@
             camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
             camera.position.set(0, 0, 80);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             const ambientLight = new THREE.AmbientLight(0x444444, 1.5);
             scene.add(ambientLight);
@@ -292,18 +300,16 @@
 
             createStarField(scene); // Add global starfield
 
-            setupGraphics();
-
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v / 100; updateParamDisplay(); },
+                onChange: v => { p1 = v / 100; updateParamDisplay(); needsFrame = true; },
                 formatter: v => v
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; },
+                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -313,19 +319,24 @@
             window.zoomControl = zoomControl;
 
             renderer.domElement.addEventListener('mouseup', (e) => {
-                // Simplified click detection using the internal shared.js logic or custom
-                if (e.detail === 1) drag.autoRotate = !drag.autoRotate;
+                if (window.clickPrevented) { window.clickPrevented = false; return; }
+                if (e.detail === 1) { drag.autoRotate = !drag.autoRotate; needsFrame = true; }
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
             switchMode('schwarzschild');
-            animate(drag, zoomControl);
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
@@ -346,12 +357,19 @@
 
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
+            scene.children.slice().forEach(c => {
+                if (c.type === "Group") {
+                    disposeThreeGroup(c);
+                    scene.remove(c);
+                }
+            });
 
             activeGroup = new THREE.Group();
             activeGroup.position.y = 2;
 
-            // Reset Overlay
+            // Show singularity readout only in Schwarzschild mode
+            const readoutEl = document.getElementById('readout');
+            if (readoutEl) readoutEl.style.display = (mode === 'schwarzschild') ? 'block' : 'none';
             document.getElementById('lensing-distortion').style.display = (mode === 'lensing') ? 'block' : 'none';
 
             // EVENT HORIZON (Common to many modes)
@@ -359,12 +377,14 @@
             const ehGeo = new THREE.SphereGeometry(rs, 64, 64);
             const ehMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
             const horizon = new THREE.Mesh(ehGeo, ehMat);
+            horizon.name = "horizon";
             activeGroup.add(horizon);
 
             // GLOW
             const glowGeo = new THREE.SphereGeometry(rs * 1.02, 32, 32);
             const glowMat = new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0.3, side: THREE.BackSide });
             const glow = new THREE.Mesh(glowGeo, glowMat);
+            glow.name = "horizon_glow";
             activeGroup.add(glow);
 
             // ACCRETION DISK (shared by kerr, accretion, lensing)
@@ -373,31 +393,42 @@
                 const pCount = 8000;
                 const pos = new Float32Array(pCount * 3);
                 const colors = new Float32Array(pCount * 3);
+                const rArr = new Float32Array(pCount);
+                const thetaArr = new Float32Array(pCount);
+                const baseYArr = new Float32Array(pCount);
 
-                // Inner edge at the ISCO (3 rs = 6GM/c²), not the photon sphere
-                // (1.5 rs) — nothing can hold a stable circular orbit between
-                // those two radii, so particles never populate that gap.
+                // Inner edge at the ISCO (3 rs = 6GM/c²)
                 const iscoR = rs * 3;
                 for (let i = 0; i < pCount; i++) {
                     const angle = Math.random() * Math.PI * 2;
                     const r = iscoR + Math.pow(Math.random(), 2) * rs * 8;
+                    const by = (Math.random() - 0.5) * (r * 0.08);
+
+                    rArr[i] = r;
+                    thetaArr[i] = angle;
+                    baseYArr[i] = by;
 
                     pos[i * 3] = r * Math.cos(angle);
-                    pos[i * 3 + 1] = (Math.random() - 0.5) * (r * 0.1);
+                    pos[i * 3 + 1] = by;
                     pos[i * 3 + 2] = r * Math.sin(angle);
 
-                    // Placeholder color — recomputed every frame in updateSim from
-                    // the CURRENT position, since relativistic beaming is fixed in
-                    // the observer's frame, not attached to a co-rotating particle.
                     colors[i * 3] = 1.0;
                     colors[i * 3 + 1] = 0.5;
                     colors[i * 3 + 2] = 0.2;
                 }
-                particles.userData.iscoR = iscoR;
+                particles.userData = { iscoR, r: rArr, theta: thetaArr, baseY: baseYArr };
                 particles.setAttribute('position', new THREE.BufferAttribute(pos, 3));
                 particles.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-                const pMat = new THREE.PointsMaterial({ size: 0.3, vertexColors: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending });
+                const pMat = new THREE.PointsMaterial({
+                    size: 0.75,
+                    map: getGlowSpriteTexture(),
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.8,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
                 const disk = new THREE.Points(particles, pMat);
                 disk.name = "disk";
                 activeGroup.add(disk);
@@ -412,10 +443,9 @@
                     activeGroup.add(ring);
                 }
             } else if (mode === 'kerr') {
-                // Ergosphere
-                const ergoMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, transparent: true, opacity: 0.1 });
-                const ergo = new THREE.Mesh(new THREE.SphereGeometry(rs * 1.5, 32, 32), ergoMat);
-                ergo.scale.y = 0.7;
+                // Ergosphere: r_static(θ) touches r_+ at the poles and reaches r_s at the equator
+                const ergoMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, transparent: true, opacity: 0.12, wireframe: true });
+                const ergo = new THREE.Mesh(new THREE.SphereGeometry(rs, 28, 24), ergoMat);
                 ergo.name = "ergo";
                 activeGroup.add(ergo);
                 addAccretionDisk();
@@ -428,7 +458,7 @@
                 const jetMat = new THREE.MeshBasicMaterial({
                     color: 0xaa00ff,
                     transparent: true,
-                    opacity: 0.1,
+                    opacity: 0.15,
                     side: THREE.DoubleSide,
                     blending: THREE.AdditiveBlending,
                     depthWrite: false
@@ -446,7 +476,7 @@
 
                 // Core brightness
                 const coreGeo = new THREE.CylinderGeometry(0.5, 4, 70, 8, 1, true);
-                const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending });
+                const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
                 const core1 = new THREE.Mesh(coreGeo, coreMat);
                 core1.position.y = 35;
                 activeGroup.add(core1);
@@ -460,9 +490,24 @@
 
             } else if (mode === 'hawking') {
                 const dotsGeo = new THREE.BufferGeometry();
-                const dots = new Float32Array(300 * 3);
+                const count = 300;
+                const dots = new Float32Array(count * 3);
+                for (let i = 0; i < count; i++) {
+                    const pt = randomSpherePoint(rs + Math.random() * 55);
+                    dots[i * 3] = pt.x;
+                    dots[i * 3 + 1] = pt.y;
+                    dots[i * 3 + 2] = pt.z;
+                }
                 dotsGeo.setAttribute('position', new THREE.BufferAttribute(dots, 3));
-                const dotsMat = new THREE.PointsMaterial({ color: 0x00ffff, size: 0.5 });
+                const dotsMat = new THREE.PointsMaterial({
+                    color: 0x00ffff,
+                    size: 1.4,
+                    map: getGlowSpriteTexture(),
+                    transparent: true,
+                    opacity: 0.85,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
                 const points = new THREE.Points(dotsGeo, dotsMat);
                 points.name = "radiation";
                 activeGroup.add(points);
@@ -474,6 +519,8 @@
             }
 
             scene.add(activeGroup);
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
             updateSliderConfig(theories[mode]);
@@ -481,69 +528,81 @@
             updateParamDisplay();
         }
 
-        function updateSim() {
-            const dt = 0.01 * timeScale;
+        function updateSim(dt) {
             time += dt;
 
             if (currentMode === 'schwarzschild') {
-                // r_s = 2GM/c² — the horizon (and everything self-similar to it:
-                // the glow, the potential-well rings) scales linearly with mass.
-                // Was previously fixed regardless of the "Mass (M☉)" slider.
+                // r_s = 2GM/c² scales linearly with mass
                 const rsTarget = 5 + p1 * 40;
                 activeGroup.scale.setScalar(rsTarget / 15);
             }
 
             if (currentMode === 'kerr') {
+                const a = Math.min(0.998, Math.max(0, p1));
+                const rPlusScale = (1 + Math.sqrt(1 - a * a)) / 2; // r_+/r_s in [0.5, 1]
+                const horizon = activeGroup.getObjectByName("horizon");
+                const glow = activeGroup.getObjectByName("horizon_glow");
                 const ergo = activeGroup.getObjectByName("ergo");
+                if (horizon) horizon.scale.setScalar(rPlusScale);
+                if (glow) glow.scale.setScalar(rPlusScale);
                 if (ergo) {
-                    ergo.rotation.y += dt * 2 * p1;
-                    ergo.scale.y = 0.7 - (p1 * 0.2);
+                    ergo.rotation.y += dt * 2.5 * a;
+                    // Ergosphere touches r_+ at poles and equals r_s at equator (never pierces horizon)
+                    ergo.scale.set(1, rPlusScale, 1);
                 }
             }
 
-            // Disk orbit physics with gravitational time dilation (kerr, accretion, lensing)
+            // Disk orbit physics (kerr, accretion, lensing)
             if (currentMode === 'kerr' || currentMode === 'accretion' || currentMode === 'lensing') {
                 const rs = 15; // Schwarzschild radius
                 const disk = activeGroup.getObjectByName("disk");
                 if (disk) {
                     const pos = disk.geometry.attributes.position;
                     const col = disk.geometry.attributes.color;
-                    const iscoR = disk.geometry.userData.iscoR || rs * 3;
+                    const { iscoR, r: rArr, theta: thetaArr, baseY } = disk.geometry.userData;
+
+                    if (currentMode === 'accretion') {
+                        disk.material.opacity = 0.25 + p1 * 0.7;
+                        const jet1 = activeGroup.getObjectByName("jet1");
+                        const jet2 = activeGroup.getObjectByName("jet2");
+                        if (jet1) jet1.material.opacity = 0.04 + p1 * 0.22;
+                        if (jet2) jet2.material.opacity = 0.04 + p1 * 0.22;
+                    }
+
+                    const lensStrength = (currentMode === 'lensing') ? (0.3 + p1 * 1.4) : 0;
+
                     for (let i = 0; i < pos.count; i++) {
-                        let x = pos.getX(i);
-                        let z = pos.getZ(i);
-                        let r = Math.sqrt(x * x + z * z);
-                        let theta = Math.atan2(z, x);
+                        const r = rArr[i];
+                        let theta = thetaArr[i];
 
-                        // GRAVITATIONAL TIME DILATION: sqrt(1 - rs/r)
-                        // Particles near the horizon slow down relative to the observer
-                        const dilationFactor = Math.sqrt(Math.max(0.01, 1 - rs / r));
-                        // KEPLERIAN ANGULAR VELOCITY: Ω = sqrt(GM/r³) ∝ r^-1.5
-                        // (not the ∝ 1/r "constant orbital speed" this used to be)
+                        // Exact Schwarzschild coordinate angular velocity Ω = dφ/dt = √(GM/r³) ∝ r^-1.5
+                        // (Gravitational + transverse Doppler redshift factors cancel in dφ/dt;
+                        // they instead attenuate photon frequency via √(1 - 1.5 r_s / r) below.)
                         const omega = 250 / Math.pow(r, 1.5);
-                        theta += omega * dt * dilationFactor;
+                        theta += omega * dt;
+                        thetaArr[i] = theta;
 
-                        let nx = r * Math.cos(theta);
-                        let nz = r * Math.sin(theta);
-                        let ny = 0;
+                        const nx = r * Math.cos(theta);
+                        const nz = r * Math.sin(theta);
+                        let ny = baseY[i];
 
-                        // Lensing warp at the back
-                        if (currentMode === 'lensing' && nz < 0) {
-                            ny = (15 / r) * 10;
+                        // Gravitational lensing warp of the far half of the disk
+                        if (lensStrength > 0 && nz < 0) {
+                            ny += (rs / r) * 14 * lensStrength * (-nz / r);
                         }
 
-                        pos.setXY(i, nx, ny);
-                        pos.setZ(i, nz);
+                        pos.setXYZ(i, nx, ny, nz);
 
-                        // RELATIVISTIC BEAMING: recomputed every frame from the
-                        // CURRENT approaching/receding side (observer looks along
-                        // -z), so the bright/blue side stays fixed in the
-                        // observer's frame instead of co-rotating with the gas.
-                        const isApproaching = nz < 0;
-                        const temp = 1 - (r - iscoR) / (rs * 8);
-                        col.setX(i, 1.0);
-                        col.setY(i, isApproaching ? temp * 0.9 : temp * 0.3);
-                        col.setZ(i, isApproaching ? temp * 0.6 : 0);
+                        // Relativistic Doppler beaming: viewer at +z, dz/dt = +r ω cos θ = +ω x.
+                        // Right limb (nx > 0) approaches viewer (brighter, bluer); left limb recedes (dimmer, redder).
+                        const approaching = nx / r; // [-1, +1]
+                        const redshift = Math.sqrt(Math.max(0.05, 1 - (1.5 * rs) / r));
+                        const beam = Math.max(0.25, Math.min(1.5, 1.0 + 0.55 * approaching)) * redshift;
+                        const temp = Math.max(0.2, 1 - (r - iscoR) / (rs * 8));
+
+                        col.setX(i, Math.min(1.0, temp * beam * 1.1));
+                        col.setY(i, Math.min(1.0, temp * beam * (approaching > 0 ? 0.85 : 0.4)));
+                        col.setZ(i, Math.min(1.0, temp * beam * Math.max(0, approaching) * 0.75));
                     }
                     pos.needsUpdate = true;
                     col.needsUpdate = true;
@@ -552,29 +611,28 @@
                 if (currentMode === 'lensing') {
                     const lens = document.getElementById('lensing-distortion');
                     if (lens) {
-                        const s = 1 + Math.sin(time * 2) * 0.1;
+                        const s = 1 + Math.sin(time * 2) * 0.06;
                         lens.style.transform = `translate(-50%, -50%) scale(${s})`;
-                        lens.style.backdropFilter = `hue-rotate(${time * 50}deg) invert(1) blur(${4 + Math.sin(time) * 2}px)`;
                     }
                 }
 
             } else if (currentMode === 'hawking') {
                 const rad = activeGroup.getObjectByName("radiation");
-                if (rad) {
+                if (rad && dt > 0) {
                     const pos = rad.geometry.attributes.position;
                     for (let i = 0; i < pos.count; i++) {
-                        let x = pos.getX(i);
-                        let y = pos.getY(i);
-                        let z = pos.getZ(i);
-                        let r = Math.sqrt(x * x + y * y + z * z);
+                        const x = pos.getX(i);
+                        const y = pos.getY(i);
+                        const z = pos.getZ(i);
+                        const r = Math.sqrt(x * x + y * y + z * z);
 
                         if (r < 15 || r > 80) {
-                            const theta = Math.random() * Math.PI * 2;
-                            const phi = Math.random() * Math.PI;
-                            pos.setXYZ(i, 15 * Math.sin(phi) * Math.cos(theta), 15 * Math.sin(phi) * Math.sin(theta), 15 * Math.cos(phi));
+                            const pt = randomSpherePoint(15);
+                            pos.setXYZ(i, pt.x, pt.y, pt.z);
                         } else {
                             const speed = 0.5 + p1;
-                            pos.setXYZ(i, x * (1 + dt * speed / r), y * (1 + dt * speed / r), z * (1 + dt * speed / r));
+                            const factor = 1 + (dt * speed * 12) / r;
+                            pos.setXYZ(i, x * factor, y * factor, z * factor);
                         }
                     }
                     pos.needsUpdate = true;
@@ -582,26 +640,33 @@
             }
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            updateSim();
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
             const targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const prevZoom = smoothedZoom;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 80 / smoothedZoom;
-
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
             }
+
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            updateSim(dt);
 
             renderer.render(scene, camera);
         }

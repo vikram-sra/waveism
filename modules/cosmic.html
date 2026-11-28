@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="../icons/icon-180.png">
     <link rel="manifest" href="../manifest.json">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Cosmic | Spacetime Manifolds</title>
     <style>
         html,
@@ -14,9 +14,12 @@
             background: #000 !important;
         }
     </style>
-    <link rel="stylesheet" href="../components/shared.css?v=5">
-    <script src="../components/shared.js?v=5"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../components/shared.css?v=6">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         #three-container {
             position: fixed;
@@ -71,11 +74,12 @@
         <div class="theory-nav-desc">Choose a simulation mode below to change the visualization</div>
     </div>
     <div class="theory-tabs">
-        <button class="theory-tab cosmic-tab active" data-theory="worldline">Helical Worldline</button>
+        <button class="theory-tab cosmic-tab active" data-theory="web">Cosmic Web</button>
+        <button class="theory-tab" data-theory="worldline">Helical Worldline</button>
         <button class="theory-tab" data-theory="emc2">E = mc² Core</button>
         <button class="theory-tab" data-theory="gravity">Metric Tensor</button>
         <button class="theory-tab" data-theory="funnel">Cosmic Funnel</button>
-        <button class="theory-tab" data-theory="singularity">The Singularity</button>
+        <button class="theory-tab" data-theory="singularity">Event Horizon</button>
     </div>
 
     <div class="params-panel">
@@ -132,16 +136,39 @@
         </div>
     </div>
 
+    <script src="../components/shared.js?v=6"></script>
     <script>
         // ============ CORE SETUP ============
         document.getElementById('nav-container').innerHTML = renderMainNav('cosmic');
 
-        let scene, camera, renderer, currentMode = 'worldline';
+        let scene, camera, renderer, currentMode = 'web';
         let activeGroup;
-        let p1 = 100, timeScale = 1.0, time = 0;
+        let p1 = 65, timeScale = 1.0, time = 0;
         let smoothedZoom = 1.0;
+        let needsFrame = true;
 
         const theories = {
+            'web': {
+                name: 'Cosmic Web Filaments', year: 'Large-Scale Structure (10²⁶m)',
+                equation: 'δ(x) = (ρ(x) − ρ̄) / ρ̄',
+                equationLabel: 'Overdensity Contrast',
+                equationExpl: 'The cosmological overdensity field δ(x) measures fractional matter excess above the cosmic mean ρ̄. Gravitational collapse of primordial acoustic fluctuations builds sheets, filaments, cluster nodes, and vast cosmic voids.',
+                facts: [{ text: 'Filaments & Voids', status: 'yes' }, { text: 'Dark Matter Scaffolding', status: 'yes' }],
+                description: 'On scales of hundreds of megaparsecs, galaxies are not scattered uniformly. Dark matter and baryons condense along gravitational filaments bridging massive galaxy clusters, leaving gigantic empty voids between them.',
+                concepts: [
+                    { term: 'Zel\'dovich Pancakes & Filaments', definition: 'Anisotropic gravitational collapse flattens overdense regions into sheets, then filaments, then cluster nodes.' },
+                    { term: 'Cosmic Voids', definition: 'Underdense expanses spanning tens of megaparsecs emptied as matter flows onto surrounding walls and filaments.' }
+                ],
+                physics: 'In Waveism, the cosmic web is the macroscopic interference scaffold frozen from primordial quantum oscillations in the early universe.',
+                sliderConfig: { label: 'Filament Contrast', min: 0, max: 100, step: 1, default: 65, units: '%', decimals: 0 },
+                contextNote: 'Galaxies trace dark-matter filaments bridging clusters around vast cosmic voids at the 10²⁶m horizon.',
+                relevance: 'The largest known architecture in nature — every galaxy sits on an interconnected web sculpted by gravity over 13.8 billion years.',
+                sources: [
+                    'Zel\'dovich, Y.B. (1970). Gravitational instability: An approximate theory for large density perturbations.',
+                    'Peebles, P.J.E. (1980). The Large-Scale Structure of the Universe.',
+                    'Springel, V. et al. (2005). Simulations of the formation, evolution and clustering of galaxies and quasars. Nature.'
+                ]
+            },
             'worldline': {
                 name: 'Helical Worldlines', year: 'Hermann Minkowski, 1908',
                 equation: 'x^μ(τ) = (γcτ, R cos ωτ, R sin ωτ, 0)',
@@ -251,10 +278,7 @@
             camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2500);
             camera.position.set(0, 0, 250);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setClearColor(0x000000, 0);
-            document.getElementById('three-container').appendChild(renderer.domElement);
+            renderer = createOptimizedRenderer('three-container');
 
             const ambientLight = new THREE.AmbientLight(0x444444, 2);
             scene.add(ambientLight);
@@ -262,19 +286,18 @@
             pointLight.position.set(50, 50, 50);
             scene.add(pointLight);
 
-            setupGraphics();
             createStarField(scene); // Add global starfield
 
             initParamSlider('param1-slider', 'param1-value', {
-                onChange: v => { p1 = v; updateParamDisplay(); },
+                onChange: v => { p1 = v; updateParamDisplay(); needsFrame = true; },
                 formatter: v => v
             });
             initParamSlider('speed-slider', 'speed-value', {
-                onChange: v => timeScale = v / 100,
+                onChange: v => { timeScale = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
             initParamSlider('zoom-slider', 'zoom-value', {
-                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; },
+                onChange: v => { if (window.zoomControl) window.zoomControl.zoom = v / 100; needsFrame = true; },
                 formatter: v => (v / 100).toFixed(1) + '×'
             });
 
@@ -283,20 +306,26 @@
             const zoomControl = initZoomHandler(renderer.domElement, { initialZoom: 1.0 });
             window.zoomControl = zoomControl;
 
-            renderer.domElement.addEventListener('mouseup', (e) => {
+            renderer.domElement.addEventListener('mouseup', () => {
                 if (window.clickPrevented) { window.clickPrevented = false; return; }
                 drag.autoRotate = !drag.autoRotate;
+                needsFrame = true;
             });
+
+            if (window.WaveSimControl) {
+                window.WaveSimControl.subscribe(() => { needsFrame = true; });
+            }
 
             initTheoryTabs(mode => switchMode(mode));
             initInfoModal();
-            switchMode('worldline');
-            animate(drag, zoomControl);
+            switchMode('web');
+            createManagedLoop((now, realDt) => animate(drag, zoomControl, realDt));
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                needsFrame = true;
             });
         }
 
@@ -304,7 +333,9 @@
 
         function updateParamDisplay() {
             const valEl = document.getElementById('param1-value');
-            valEl.innerText = p1;
+            if (!valEl) return;
+            const cfg = theories[currentMode] && theories[currentMode].sliderConfig;
+            valEl.innerText = Number(p1).toFixed(cfg && cfg.decimals !== undefined ? cfg.decimals : 0) + ((cfg && cfg.units) || '');
         }
 
         function createLabel(text, yPos, size = 36) {
@@ -328,17 +359,92 @@
 
         function switchMode(mode) {
             currentMode = mode;
-            scene.children.forEach(c => { if (c.type === "Group") scene.remove(c); });
+            scene.children.slice().forEach(c => {
+                if (c.type === "Group") {
+                    disposeThreeGroup(c);
+                    scene.remove(c);
+                }
+            });
 
             activeGroup = new THREE.Group();
             activeGroup.position.y = 10;
 
-            if (mode === 'worldline') {
-                // A light cone's defining feature is its 45° flare (radius grows
-                // with distance from "now") — a constant-radius cylinder has no
-                // flare at all and depicts a causal region that never grows with
-                // time. radius === height gives exactly 45° in c=1 units, mirroring
-                // the light-cone construction in modules/spacetime.html.
+            if (mode === 'web') {
+                // Cluster nodes across a spherical cosmic volume
+                const clusterCount = 26;
+                const clusters = [];
+                for (let i = 0; i < clusterCount; i++) {
+                    const r = 45 + Math.random() * 115;
+                    const pt = randomSpherePoint(r);
+                    clusters.push(new THREE.Vector3(pt.x, pt.y, pt.z));
+                }
+
+                // Filament bridges connecting neighboring galaxy clusters
+                const edgePairs = [];
+                const linePts = [];
+                for (let i = 0; i < clusterCount; i++) {
+                    for (let j = i + 1; j < clusterCount; j++) {
+                        if (clusters[i].distanceTo(clusters[j]) < 120) {
+                            edgePairs.push([clusters[i], clusters[j]]);
+                            linePts.push(clusters[i], clusters[j]);
+                        }
+                    }
+                }
+                const filGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+                const filMat = new THREE.LineBasicMaterial({ color: 0x0088ff, transparent: true, opacity: 0.28 });
+                const filaments = new THREE.LineSegments(filGeo, filMat);
+                filaments.name = "filaments";
+                activeGroup.add(filaments);
+
+                // Galaxy particles condensed along filaments and cluster halos around voids
+                const gCount = 3500;
+                const pos = new Float32Array(gCount * 3);
+                const anchorPos = new Float32Array(gCount * 3);
+                const offsetPos = new Float32Array(gCount * 3);
+                const cols = new Float32Array(gCount * 3);
+                for (let i = 0; i < gCount; i++) {
+                    let ax, ay, az;
+                    if (edgePairs.length > 0 && Math.random() < 0.78) {
+                        const edge = edgePairs[Math.floor(Math.random() * edgePairs.length)];
+                        const u = Math.random();
+                        ax = edge[0].x + (edge[1].x - edge[0].x) * u;
+                        ay = edge[0].y + (edge[1].y - edge[0].y) * u;
+                        az = edge[0].z + (edge[1].z - edge[0].z) * u;
+                    } else {
+                        const cNode = clusters[Math.floor(Math.random() * clusters.length)];
+                        ax = cNode.x; ay = cNode.y; az = cNode.z;
+                    }
+                    const jitter = randomSpherePoint(4 + Math.pow(Math.random(), 2) * 32);
+                    anchorPos[i * 3] = ax; anchorPos[i * 3 + 1] = ay; anchorPos[i * 3 + 2] = az;
+                    offsetPos[i * 3] = jitter.x; offsetPos[i * 3 + 1] = jitter.y; offsetPos[i * 3 + 2] = jitter.z;
+
+                    pos[i * 3] = ax + jitter.x;
+                    pos[i * 3 + 1] = ay + jitter.y;
+                    pos[i * 3 + 2] = az + jitter.z;
+
+                    const density = Math.max(0.2, 1 - Math.hypot(jitter.x, jitter.y, jitter.z) / 36);
+                    cols[i * 3] = 0.25 + density * 0.75;
+                    cols[i * 3 + 1] = 0.55 + density * 0.45;
+                    cols[i * 3 + 2] = 1.0;
+                }
+                const gGeo = new THREE.BufferGeometry();
+                gGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                gGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+                gGeo.userData = { anchorPos, offsetPos };
+                const galaxies = new THREE.Points(gGeo, new THREE.PointsMaterial({
+                    size: 2.4,
+                    map: getGlowSpriteTexture(),
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                }));
+                galaxies.name = "web_galaxies";
+                activeGroup.add(galaxies);
+
+                activeGroup.add(createLabel("FILAMENT NETWORK", 145, 28));
+            } else if (mode === 'worldline') {
                 const h = 150;
                 const futureGeo = new THREE.ConeGeometry(h, h, 32, 1, true);
                 const futureMat = new THREE.MeshPhongMaterial({ color: 0x0088ff, wireframe: true, transparent: true, opacity: 0.15, side: THREE.DoubleSide });
@@ -353,8 +459,8 @@
                 pastCone.rotation.x = Math.PI;
                 activeGroup.add(pastCone);
 
-                const curve = new THREE.CatmullRomCurve3([]);
-                const helixGeo = new THREE.BufferGeometry().setFromPoints(new Array(200).fill(new THREE.Vector3()));
+                const helixGeo = new THREE.BufferGeometry();
+                helixGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(200 * 3), 3));
                 const helix = new THREE.Line(helixGeo, new THREE.LineBasicMaterial({ color: 0x00ffff }));
                 helix.name = "helix";
                 activeGroup.add(helix);
@@ -405,7 +511,6 @@
                 funnel.name = "funnel";
                 activeGroup.add(funnel);
 
-                // Starfield logic...
                 const galaxiesGeo = new THREE.BufferGeometry();
                 const pos = new Float32Array(500 * 3);
                 for (let i = 0; i < 500; i++) {
@@ -417,7 +522,16 @@
                     pos[i * 3 + 2] = r * Math.sin(a);
                 }
                 galaxiesGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-                const galaxies = new THREE.Points(galaxiesGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5 }));
+                const galaxies = new THREE.Points(galaxiesGeo, new THREE.PointsMaterial({
+                    color: 0xffffff,
+                    size: 2.5,
+                    map: getGlowSpriteTexture(),
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                }));
+                galaxies.name = "funnel_galaxies";
                 activeGroup.add(galaxies);
 
                 activeGroup.add(createLabel("CURRENT ERA", 160));
@@ -465,6 +579,8 @@
             }
 
             scene.add(activeGroup);
+            needsFrame = true;
+            if (window.wakeManagedLoops) window.wakeManagedLoops();
             updateTheoryHeader(theories[mode].name, theories[mode].description);
             updateInfoPanel(theories[mode]);
             updateInfoModalContent(theories[mode]);
@@ -473,24 +589,47 @@
             updateParamDisplay();
         }
 
-        function updateSim() {
-            const dt = 0.01 * timeScale;
+        function updateSim(dt) {
             time += dt;
 
-            if (currentMode === 'worldline') {
+            if (currentMode === 'web') {
+                const galaxies = activeGroup.getObjectByName("web_galaxies");
+                const filaments = activeGroup.getObjectByName("filaments");
+                const contrast = Math.max(0.08, 1.4 - (p1 / 100) * 1.2);
+                if (galaxies) {
+                    const pos = galaxies.geometry.attributes.position;
+                    const { anchorPos, offsetPos } = galaxies.geometry.userData;
+                    for (let i = 0; i < pos.count; i++) {
+                        pos.setXYZ(
+                            i,
+                            anchorPos[i * 3] + offsetPos[i * 3] * contrast,
+                            anchorPos[i * 3 + 1] + offsetPos[i * 3 + 1] * contrast,
+                            anchorPos[i * 3 + 2] + offsetPos[i * 3 + 2] * contrast
+                        );
+                    }
+                    pos.needsUpdate = true;
+                }
+                if (filaments) {
+                    filaments.material.opacity = 0.08 + (p1 / 100) * 0.4;
+                }
+            } else if (currentMode === 'worldline') {
                 const helix = activeGroup.getObjectByName("helix");
                 const nowLabel = activeGroup.getObjectByName("nowLabel");
                 if (helix && nowLabel) {
-                    const points = [];
-                    const count = 200;
-                    const r = p1 / 2;
+                    const posAttr = helix.geometry.attributes.position;
+                    const count = posAttr.count;
+                    // Keep worldline strictly timelike (v < c, i.e. r * omega < 0.7) and passing through apex (0,0,0) at h=0
+                    const r = Math.max(3, p1 * 0.35);
+                    const omega = 0.65 / Math.max(10, r);
+                    const phase = time * 2;
                     for (let i = 0; i < count; i++) {
-                        const h = (i / count) * 300 - 150;
-                        const a = (i / 10) * Math.PI + time * 5;
-                        points.push(new THREE.Vector3(r * Math.cos(a), h, r * Math.sin(a)));
+                        const h = (i / (count - 1)) * 300 - 150;
+                        const x = r * (Math.cos(phase + omega * h) - Math.cos(phase));
+                        const z = r * (Math.sin(phase + omega * h) - Math.sin(phase));
+                        posAttr.setXYZ(i, x, h, z);
                     }
-                    helix.geometry.setFromPoints(points);
-                    nowLabel.position.copy(points[100]); // Pick middle as "Now"
+                    posAttr.needsUpdate = true;
+                    nowLabel.position.set(0, 0, 0);
                 }
             } else if (currentMode === 'emc2') {
                 for (let i = 0; i < 3; i++) {
@@ -507,25 +646,26 @@
                     attr.position.y = Math.sin(time) * 20;
                     const pos = grid.geometry.attributes.position;
                     const mass = p1 / 50;
+                    // PlaneGeometry lies in local XY rotated -π/2 on X: vertical displacement is local Z
                     for (let i = 0; i < pos.count; i++) {
                         const px = pos.getX(i);
-                        const pz = pos.getZ(i);
-                        const d = Math.sqrt(px * px + pz * pz);
-                        const h = - (mass * 50) / (d / 10 + 1);
-                        pos.setY(i, h);
+                        const py = pos.getY(i);
+                        const d = Math.hypot(px, py);
+                        const h = -(mass * 50) / (d / 10 + 1);
+                        pos.setZ(i, h);
                     }
                     pos.needsUpdate = true;
                 }
             } else if (currentMode === 'funnel') {
                 const funnel = activeGroup.getObjectByName("funnel");
-                if (funnel) {
-                    const scale = 1 + (p1 / 100 - 1) * 0.5;
-                    funnel.scale.set(scale, 1, scale);
-                }
+                const galaxies = activeGroup.getObjectByName("funnel_galaxies");
+                const scale = 1 + (p1 / 100 - 1) * 0.5;
+                if (funnel) funnel.scale.set(scale, 1, scale);
+                if (galaxies) galaxies.scale.set(scale, 1, scale);
             } else if (currentMode === 'singularity') {
                 activeGroup.children.forEach(c => {
                     if (c.name && c.name.startsWith("acc_disk_")) {
-                        c.rotation.z += 0.01 * c.userData.speed * (p1 / 100 + 0.5);
+                        c.rotation.z += dt * c.userData.speed * (p1 / 100 + 0.5);
                         c.scale.setScalar(1 + Math.sin(time * 2) * 0.03);
                     }
                 });
@@ -537,26 +677,33 @@
             }
         }
 
-        function animate(drag, zoomControl) {
-            requestAnimationFrame(() => animate(drag, zoomControl));
-            updateSim();
+        function animate(drag, zoomControl, realDt = 1 / 60) {
+            const isPaused = window.WaveSimControl && window.WaveSimControl.paused;
 
             const stars = scene.getObjectByName("global_starfield");
             updateStarField(stars, time, drag);
 
             const targetZoom = zoomControl.zoom;
-            smoothedZoom += (targetZoom - smoothedZoom) * 0.1;
+            const prevZoom = smoothedZoom;
+            const frameDt = Math.min(realDt || (1 / 60), 0.05);
+            const zoomAlpha = 1 - Math.pow(0.9, frameDt * 60);
+            smoothedZoom += (targetZoom - smoothedZoom) * zoomAlpha;
             camera.position.z = 400 / smoothedZoom;
-
-            const zSlider = document.getElementById('zoom-slider');
-            if (zSlider && !zSlider.matches(':active')) zSlider.value = smoothedZoom * 100;
-            document.getElementById('zoom-value').innerText = smoothedZoom.toFixed(1) + '×';
+            syncZoomUI(smoothedZoom);
 
             if (activeGroup) {
-                drag.update();
+                drag.update(frameDt);
                 activeGroup.rotation.y = drag.rotationY;
                 activeGroup.rotation.x = drag.rotationX;
             }
+
+            if (isPaused && !needsFrame && !drag.isDragging && Math.abs(smoothedZoom - prevZoom) < 1e-4) {
+                return false;
+            }
+            needsFrame = false;
+
+            const dt = isPaused ? 0 : frameDt * 0.6 * timeScale;
+            updateSim(dt);
 
             renderer.render(scene, camera);
         }

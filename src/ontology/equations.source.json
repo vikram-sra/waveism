@@ -1,0 +1,73 @@
+{
+  "home": "\\left(\\frac{\\partial^2}{\\partial t^2} - c^2 \\nabla^2 + \\omega_0^2\\right)\\psi = 0",
+  "uncertainty": "\\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
+  "quantum": "i\\hbar \\frac{\\partial \\psi}{\\partial t} = \\hat{H}\\psi",
+  "resonance": "\\nabla^2 \\psi - \\frac{1}{c^2}\\frac{\\partial^2 \\psi}{\\partial t^2} = 0",
+  "wave_theory": "G = (V, E, \\Phi)",
+  "chaos": "\\dot{x} = \\sigma(y - x),\\; \\dot{y} = x(\\rho - z) - y,\\; \\dot{z} = xy - \\beta z",
+  "arrow": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
+  "fabric": "ds^2 = -c^2 dt^2 + dx^2 + dy^2 + dz^2",
+  "blackhole": "ds^2 = -\\left(1 - \\frac{r_s}{r}\\right)c^2 dt^2 + \\left(1 - \\frac{r_s}{r}\\right)^{-1} dr^2 + r^2 d\\Omega^2",
+  "wormhole": "z(r) = \\pm b_0 \\ln\\!\\left(\\frac{r}{b_0} + \\sqrt{\\frac{r^2}{b_0^2} - 1}\\right)",
+  "spacetime": "d\\tau = dt\\sqrt{1 - \\frac{v^2}{c^2}}",
+  "expansion": "H^2 = \\left(\\frac{\\dot{a}}{a}\\right)^2 = \\frac{8\\pi G}{3}\\rho + \\frac{\\Lambda c^2}{3}",
+  "cosmic": "\\delta(\\mathbf{x}, t) = \\frac{\\rho(\\mathbf{x}, t) - \\bar{\\rho}}{\\bar{\\rho}}",
+
+  "blackhole:schwarzschild": "r_s = \\frac{2GM}{c^2}",
+  "blackhole:kerr": "\\Delta = r^2 - 2Mr + a^2,\\quad r_+ = M + \\sqrt{M^2 - a^2}",
+  "blackhole:accretion": "L = \\eta \\dot{M} c^2",
+  "blackhole:lensing": "\\hat{\\alpha} \\approx \\frac{4GM}{c^2 b}",
+  "blackhole:hawking": "T_H = \\frac{\\hbar c^3}{8\\pi G M k_B}",
+
+  "chaos:lorenz": "\\dot{x} = \\sigma(y-x),\\; \\dot{y} = x(\\rho-z)-y,\\; \\dot{z} = xy-\\beta z",
+  "chaos:three-body": "\\mathbf{F}_i = -\\sum_{j \\ne i} \\frac{G m_i m_j (\\mathbf{r}_i - \\mathbf{r}_j)}{(|\\mathbf{r}_i - \\mathbf{r}_j|^2 + \\varepsilon^2)^{3/2}}",
+  "chaos:pendulum": "L = T(\\theta_1,\\theta_2,\\dot{\\theta}_1,\\dot{\\theta}_2) - V(\\theta_1,\\theta_2)",
+  "chaos:logistic": "x_{n+1} = r x_n (1 - x_n)",
+  "chaos:sensitivity": "|\\delta \\mathbf{Z}(t)| \\approx e^{\\lambda t} |\\delta \\mathbf{Z}_0|",
+
+  "quantum:double-slit": "I(\\theta) = I_0 \\cos^2\\!\\left(\\frac{\\pi d \\sin\\theta}{\\lambda}\\right)\\operatorname{sinc}^2\\!\\left(\\frac{\\pi a \\sin\\theta}{\\lambda}\\right)",
+  "quantum:orbitals": "\\psi_{nlm}(r,\\theta,\\phi) = R_{nl}(r) Y_l^m(\\theta,\\phi)",
+  "quantum:tunneling": "T \\approx e^{-2\\kappa L},\\quad \\kappa = \\frac{\\sqrt{2m(V_0 - E)}}{\\hbar}",
+  "quantum:superposition": "|\\psi\\rangle = \\alpha|0\\rangle + \\beta e^{i\\phi}|1\\rangle,\\quad |\\alpha|^2 + |\\beta|^2 = 1",
+  "quantum:crystal": "H(t + T) = H(t),\\quad \\psi(t + 2T) = e^{-i\\epsilon} \\psi(t)",
+
+  "uncertainty:heisenberg": "\\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
+  "uncertainty:wigner": "W(x,p) = \\frac{1}{2\\pi\\hbar}\\int \\psi^*\\!\\left(x+\\frac{y}{2}\\right)\\psi\\!\\left(x-\\frac{y}{2}\\right)e^{ipy/\\hbar}\\,dy",
+  "uncertainty:measurement": "\\rho(t) \\to \\sum_i |\\langle i|\\psi\\rangle|^2 |i\\rangle\\langle i|,\\quad \\operatorname{Tr}(\\rho^2) \\le 1",
+  "uncertainty:foam": "\\delta g_{\\mu\\nu} \\sim \\frac{\\ell_P}{L}",
+
+  "resonance:cymatics": "\\cos(m\\pi x)\\cos(n\\pi y) - \\cos(n\\pi x)\\cos(m\\pi y) = 0",
+  "resonance:gravity": "\\frac{dr}{dt} = -\\frac{64}{5}\\frac{G^3 m_1 m_2 (m_1 + m_2)}{c^5 r^3}",
+  "resonance:pilot": "\\mathbf{v}(\\mathbf{x},t) = \\frac{\\hbar}{m}\\operatorname{Im}\\!\\left(\\frac{\\nabla\\psi}{\\psi}\\right)",
+  "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i)",
+
+  "wave_theory:topology": "G = (V, E, \\Phi),\\quad H = T + V",
+  "wave_theory:qft": "\\hat{\\psi}(x,t) = \\int \\frac{d^3k}{(2\\pi)^3}\\left(a_k e^{-ik\\cdot x} + a_k^\\dagger e^{ik\\cdot x}\\right)",
+  "wave_theory:bohmian": "i\\hbar\\partial_t\\psi = -\\frac{\\hbar^2}{2m}\\nabla^2\\psi + V\\psi,\\quad \\dot{\\mathbf{x}} = \\frac{\\nabla S}{m}",
+
+  "arrow:entropy": "S = k_B \\ln \\Omega,\\quad \\Delta S_{\\text{univ}} \\ge 0",
+  "arrow:demon": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
+  "arrow:block": "ds^2 = -c^2 dt^2 + dx^2 + dy^2 + dz^2",
+
+  "fabric:simultaneity": "t' = \\gamma\\left(t - \\frac{vx}{c^2}\\right),\\quad \\gamma = \\frac{1}{\\sqrt{1 - \\beta^2}}",
+  "fabric:expansion": "\\mathbf{r}_{\\text{phys}}(t) = a(t)\\,\\mathbf{x}_{\\text{comoving}}",
+  "fabric:diffusion": "\\langle r^2(t) \\rangle = 6 D t",
+
+  "wormhole:morris-thorne": "z(r) = \\pm b_0 \\ln\\!\\left(\\frac{r}{b_0} + \\sqrt{\\frac{r^2}{b_0^2} - 1}\\right)",
+  "wormhole:ellis": "ds^2 = -c^2 dt^2 + dl^2 + (b_0^2 + l^2)\\,d\\Omega^2",
+  "wormhole:alcubierre": "\\theta = v_s \\frac{x_s}{r_s} \\frac{df(r_s)}{dr_s}",
+
+  "spacetime:light-cone": "c^2 \\Delta t^2 - \\Delta x^2 - \\Delta y^2 - \\Delta z^2 \\ge 0",
+  "spacetime:dilation": "d\\tau = dt\\sqrt{1 - \\beta^2}",
+  "spacetime:lorentz": "\\theta_{\\text{axis}} = \\arctan(\\beta),\\quad |\\beta| < 1",
+  "spacetime:causal-net": "e_1 \\prec e_2 \\iff \\Delta s^2 \\le 0 \\land \\Delta t > 0",
+
+  "expansion:hubble": "v = H_0 d,\\quad a(t) = \\frac{1}{1 + z}",
+  "expansion:redshift": "1 + z = \\frac{\\lambda_{\\text{obs}}}{\\lambda_{\\text{emit}}} = \\frac{a(t_0)}{a(t_{\\text{emit}})}",
+  "expansion:cmb": "\\frac{\\Delta T}{T}(\\theta,\\phi) = \\sum_{\\ell,m} a_{\\ell m} Y_\\ell^m(\\theta,\\phi)",
+  "expansion:timeline": "H^2 = H_0^2\\left(\\Omega_m a^{-3} + \\Omega_\\Lambda\\right)",
+
+  "cosmic:web": "\\delta(\\mathbf{x}, t) = \\frac{\\rho(\\mathbf{x}, t) - \\bar{\\rho}}{\\bar{\\rho}}",
+  "cosmic:bao": "r_s = \\int_0^{t_{\\text{rec}}} \\frac{c_s(t)}{a(t)}\\,dt \\approx 147\\text{ Mpc}",
+  "cosmic:emc2": "E^2 = (pc)^2 + (m_0 c^2)^2"
+}

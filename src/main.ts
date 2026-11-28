@@ -1,0 +1,190 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import { registerSW } from 'virtual:pwa-register';
+import { WaveAudioEngine } from './audio/WaveAudioEngine';
+import { RendererSingleton } from './engine/RendererSingleton';
+import { getModuleById } from './ontology/catalog';
+import { WaveManifoldScene } from './scenes/home/WaveManifoldScene';
+import { SCENE_REGISTRY } from './scenes/registry';
+import { FibonacciCursor } from './shell/FibonacciCursor';
+import { ModuleShell } from './shell/ModuleShell';
+import { ScaleAtlasHome } from './shell/ScaleAtlasHome';
+import './shell/shell.css';
+
+function withViewTransition(updateDom: () => void, focusTargetId?: string): void {
+    const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => {
+            ready: Promise<void>;
+            updateCallbackDone: Promise<void>;
+            finished: Promise<void>;
+        };
+    };
+    // View transitions abort (and reject) when the document is hidden, so skip them there
+    if (!doc.startViewTransition || document.hidden) {
+        updateDom();
+        if (focusTargetId) document.getElementById(focusTargetId)?.focus();
+        return;
+    }
+    const transition = doc.startViewTransition(updateDom);
+    // Each promise rejects on an aborted transition; the DOM update itself still runs
+    transition.ready.catch(() => {});
+    transition.updateCallbackDone.catch(() => {});
+    if (focusTargetId) {
+        void transition.finished
+            .catch(() => {})
+            .finally(() => {
+                document.getElementById(focusTargetId)?.focus({ preventScroll: true });
+            });
+    }
+}
+
+function parseModuleRoute(pathname: string): string | null {
+    const match = pathname.match(/^\/modules\/([a-z0-9_]+?)(?:\.html|\/)?$/i);
+    return match ? match[1].toLowerCase() : null;
+}
+
+function bootstrap(): void {
+    const canvas = document.getElementById('waveism-stage');
+    const shellRoot = document.getElementById('app-shell');
+    if (!(canvas instanceof HTMLCanvasElement) || !shellRoot) return;
+
+    const renderer = new RendererSingleton(canvas);
+    const audio = new WaveAudioEngine();
+    const cursor = new FibonacciCursor(() => !audio.isEnabled());
+    cursor.mount();
+    let activeUi: { dispose(): void } | null = null;
+    let routeToken = 0;
+
+    const mountHome = (pushHistory = false) => {
+        const token = ++routeToken;
+        cursor.setHomeRoute(true);
+        if (pushHistory) {
+            window.history.pushState({ route: 'home' }, '', '/');
+        }
+        document.title = 'Waveism | Epistemic Interface';
+        const waveScene = new WaveManifoldScene();
+        renderer.mountScene(waveScene, {
+            yaw: 0.35,
+            pitch: 0.22,
+            distance: 25,
+            minDistance: 14,
+            maxDistance: 46,
+            autoRotateSpeed: 0.032,
+        });
+
+        withViewTransition(() => {
+            if (token !== routeToken) return;
+            activeUi?.dispose();
+            const home = new ScaleAtlasHome(
+                shellRoot,
+                renderer,
+                audio,
+                waveScene,
+                {
+                    onOpenPortedModule: (moduleId) => {
+                        void mountModule(moduleId, true);
+                    },
+                },
+                cursor,
+            );
+            home.mount();
+            activeUi = home;
+        }, 'home-heading');
+    };
+
+    const mountModule = async (moduleId: string, pushHistory = true) => {
+        const entry = SCENE_REGISTRY[moduleId];
+        const meta = getModuleById(moduleId);
+        if (!entry || !meta) {
+            window.location.href = meta ? `/${meta.legacyHref}` : '/';
+            return;
+        }
+
+        const token = ++routeToken;
+        cursor.setHomeRoute(false);
+        if (pushHistory) {
+            window.history.pushState({ route: 'module', moduleId }, '', `/modules/${moduleId}`);
+        }
+        document.title = `${meta.title} | Waveism`;
+        document.documentElement.style.setProperty('--accent', meta.accentHex);
+
+        if (audio.isEnabled()) {
+            audio.setFrequency(meta.baseFreqHz, 0.3);
+        }
+
+        const scene = await entry.load();
+        if (token !== routeToken) {
+            scene.dispose();
+            return;
+        }
+
+        renderer.mountScene(scene, entry.camera);
+        withViewTransition(() => {
+            if (token !== routeToken) return;
+            activeUi?.dispose();
+            const shell = new ModuleShell(
+                shellRoot,
+                meta,
+                scene,
+                renderer,
+                audio,
+                () => {
+                    document.documentElement.style.setProperty('--accent', '#00ddff');
+                    mountHome(true);
+                },
+                (nextModuleId) => {
+                    void mountModule(nextModuleId, true);
+                },
+            );
+            shell.mount();
+            activeUi = shell;
+        }, 'module-heading');
+    };
+
+    window.addEventListener('popstate', () => {
+        const mod = parseModuleRoute(window.location.pathname);
+        if (mod && SCENE_REGISTRY[mod]) {
+            void mountModule(mod, false);
+        } else {
+            document.documentElement.style.setProperty('--accent', '#22d3ee');
+            mountHome(false);
+        }
+    });
+
+    const initialMod = parseModuleRoute(window.location.pathname);
+    if (initialMod && SCENE_REGISTRY[initialMod]) {
+        void mountModule(initialMod, false);
+    } else {
+        mountHome(false);
+    }
+
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+        const isLocalHost =
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1' ||
+            window.location.hostname === '[::1]';
+        if (isLocalHost) {
+            // Never let a stale PWA service worker trap local dev/preview builds
+            void navigator.serviceWorker.getRegistrations().then(async (regs) => {
+                const hadController = Boolean(navigator.serviceWorker.controller) || regs.length > 0;
+                await Promise.all(regs.map((r) => r.unregister()));
+                if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k)));
+                }
+                if (hadController && !sessionStorage.getItem('waveism-sw-cleared')) {
+                    sessionStorage.setItem('waveism-sw-cleared', '1');
+                    window.location.reload();
+                }
+            });
+        } else {
+            registerSW({ immediate: true });
+        }
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+    bootstrap();
+}
