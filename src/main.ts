@@ -62,6 +62,8 @@ function bootstrap(): void {
             cursor = new FibonacciCursor(() => !audio.isEnabled());
             cursor.mount();
             cursor.setHomeRoute(onHome);
+        }).catch(() => {
+            // Decorative only: without it the home atlas simply never runs the silence spiral
         });
     };
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadCursor, { timeout: 1500 });

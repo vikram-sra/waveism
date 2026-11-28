@@ -4,6 +4,7 @@ import type { RendererSingleton } from '../engine/RendererSingleton';
 import { EPISTEMIC_META, MODULE_CATALOG, getEquationMathML } from '../ontology/catalog';
 import type { WaveManifoldScene } from '../scenes/home/WaveManifoldScene';
 import type { FibonacciCursor } from './FibonacciCursor';
+import { nearestScaleReference, type ScaleReference } from '../ontology/scaleReferences';
 import { Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
 import { drawSphereTotem } from './sphereTotems';
 
@@ -90,6 +91,7 @@ interface GuideDom {
     probeTether: SVGElement;
     probeFoot: SVGElement;
     probeLabel: SVGElement;
+    probeRef: SVGElement;
 }
 
 function svgEl(parent: Element, tag: string, cls?: string): SVGElement {
@@ -203,7 +205,7 @@ export class ScaleAtlasHome {
             <section class="home-hero" id="home-hero" aria-labelledby="home-heading">
                 <p class="home-hero-kicker">Interactive physics atlas</p>
                 <h1 id="home-heading" class="home-hero-title" tabindex="-1">From the Planck length <br>to the cosmic web</h1>
-                <p class="home-hero-lede">${MODULE_CATALOG.length} real-time 3D simulations, ordered by physical scale across 61 orders of magnitude. Scale-free ideas orbit above the ruler.</p>
+                <p class="home-hero-lede">${MODULE_CATALOG.length} real-time 3D simulations, ordered by physical scale across 60 orders of magnitude. Scale-free ideas orbit above the ruler.</p>
             </section>
 
             <svg class="space-nav-signals" id="space-nav-signals" aria-hidden="true"></svg>
@@ -468,6 +470,8 @@ export class ScaleAtlasHome {
 
     /** Retained SVG nodes for the ruler overlay; built once, then only attributes change per frame. */
     private guideDom: GuideDom | null = null;
+    /** Last reference shown under the probe read-out (hysteresis input). */
+    private lastScaleRef: ScaleReference | null = null;
 
     private ensureGuideDom(svg: SVGSVGElement): GuideDom {
         if (this.guideDom && this.guideDom.root === svg) return this.guideDom;
@@ -489,6 +493,7 @@ export class ScaleAtlasHome {
         const probeFoot = svgEl(probe, 'circle', 'atlas-probe-foot');
         probeFoot.setAttribute('r', '5');
         const probeLabel = svgEl(probe, 'text', 'atlas-probe-label');
+        const probeRef = svgEl(probe, 'text', 'atlas-probe-ref');
         this.guideDom = {
             root: svg,
             glow,
@@ -502,6 +507,7 @@ export class ScaleAtlasHome {
             probeTether,
             probeFoot,
             probeLabel,
+            probeRef,
         };
         return this.guideDom;
     }
@@ -626,6 +632,7 @@ export class ScaleAtlasHome {
         // The pointer as an object in scale-space: tether to the ruler + live scale read-out
         const p = guides.probe;
         if (!p) {
+            this.lastScaleRef = null;
             dom.probe.style.display = 'none';
         } else {
             dom.probe.style.display = '';
@@ -637,6 +644,30 @@ export class ScaleAtlasHome {
             setAttrs(dom.probeFoot, { cx: f(p.foot.x), cy: f(p.foot.y) });
             setText(dom.probeLabel, `${formatPow10(p.exponent)} m`);
             setAttrs(dom.probeLabel, { x: f(lx), y: f(ly), 'text-anchor': guides.vertical ? 'start' : 'middle' });
+
+            // "What lives at this scale": nearest real reference length, never while a sphere is previewed.
+            // Shows the reference's own exponent (≈), not the pointer's, so it never claims an exact match.
+            const ref = this.holdId === null ? nearestScaleReference(p.exponent, this.lastScaleRef) : null;
+            this.lastScaleRef = ref;
+            if (!ref) {
+                dom.probeRef.style.display = 'none';
+            } else {
+                dom.probeRef.style.display = '';
+                const text = `≈ ${formatPow10(ref.exponent)} m · ${ref.label}${ref.tier === 'open_question' ? ' · open question' : ''}`;
+                setText(dom.probeRef, text);
+                dom.probeRef.classList.toggle('is-open-question', ref.tier === 'open_question');
+                // Keep the line on screen on narrow portrait layouts (~6.2 px per glyph at 10 px mono)
+                const approxW = [...text].length * 6.2;
+                let rx = lx;
+                let anchor = guides.vertical ? 'start' : 'middle';
+                if (anchor === 'start' && rx + approxW > vw - 8) {
+                    rx = vw - 8;
+                    anchor = 'end';
+                } else if (anchor === 'middle') {
+                    rx = Math.min(Math.max(rx, approxW / 2 + 8), vw - approxW / 2 - 8);
+                }
+                setAttrs(dom.probeRef, { x: f(rx), y: f(ly + 14), 'text-anchor': anchor });
+            }
         }
     }
 
@@ -648,6 +679,7 @@ export class ScaleAtlasHome {
         this.holdId = null;
         this.armedId = null;
         this.motion.setHoveredId(null);
+        this.setWhisper(null);
     }
 
     private wakeFrame(): void {
@@ -760,6 +792,12 @@ export class ScaleAtlasHome {
                 preview(false);
             };
 
+            const onFocus = () => {
+                // Keyboard focus always wins over a pending touch preview of another sphere
+                if (this.armedId && this.armedId !== mod.id) this.armedId = null;
+                preview(false);
+            };
+
             const onLeave = () => {
                 if (this.armedId === mod.id) return;
                 this.releaseHold(mod.id);
@@ -783,14 +821,14 @@ export class ScaleAtlasHome {
             };
 
             node.addEventListener('mouseenter', onEnter);
-            node.addEventListener('focus', onEnter);
+            node.addEventListener('focus', onFocus);
             node.addEventListener('mouseleave', onLeave);
             node.addEventListener('blur', onLeave);
             node.addEventListener('pointerdown', onPointerDown);
             node.addEventListener('click', onClick);
             this.nodeCleanups.push(() => {
                 node.removeEventListener('mouseenter', onEnter);
-                node.removeEventListener('focus', onEnter);
+                node.removeEventListener('focus', onFocus);
                 node.removeEventListener('mouseleave', onLeave);
                 node.removeEventListener('blur', onLeave);
                 node.removeEventListener('pointerdown', onPointerDown);

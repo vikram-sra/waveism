@@ -169,7 +169,7 @@ const LOG_BLEND_PORTRAIT = 0.2;
 /**
  * Scale-ordered 3D atlas motion system.
  *
- * Scale-bound modules sit on a 3D ruler running from the Planck length to the cosmic web,
+ * Scale-bound modules sit on a 3D ruler running from the Planck length (10⁻³⁵ m) to the cosmic web (10²⁵ m),
  * alternating above/below the ruler and riding a slow depth wave. Scale-free modules orbit
  * on a tilted carousel above it. The pointer is a probe inside this space: the whole atlas
  * turns relative to it, nearby spheres lift toward the viewer, and the probe's position is
@@ -676,17 +676,28 @@ export class Page1MotionSystem {
                 x: (this.probeNdcX * 0.5 + 0.5) * cam.viewportW,
                 y: (0.5 - this.probeNdcY * 0.5) * cam.viewportH,
             };
-            // Nearest point on the projected ruler to the pointer
-            let bestI = 0;
+            // Nearest point on the projected ruler polyline (continuous along each segment, so the
+            // read-out exponent is not quantised to the sample count)
+            let bestT = 0;
             let bestD = Infinity;
-            for (let i = 0; i < axis.length; i++) {
-                const d = (axis[i].x - at.x) ** 2 + (axis[i].y - at.y) ** 2;
+            let foot = axis[0];
+            for (let i = 0; i < axis.length - 1; i++) {
+                const a = axis[i];
+                const b = axis[i + 1];
+                const abx = b.x - a.x;
+                const aby = b.y - a.y;
+                const len2 = abx * abx + aby * aby;
+                const u = len2 > 1e-9 ? clamp(((at.x - a.x) * abx + (at.y - a.y) * aby) / len2, 0, 1) : 0;
+                const px = a.x + abx * u;
+                const py = a.y + aby * u;
+                const d = (px - at.x) ** 2 + (py - at.y) ** 2;
                 if (d < bestD) {
                     bestD = d;
-                    bestI = i;
+                    bestT = (i + u) / SAMPLES;
+                    foot = { x: px, y: py };
                 }
             }
-            probe = { at, foot: axis[bestI], exponent: this.exponentAt(bestI / SAMPLES), strength: this.probeStrength };
+            probe = { at, foot, exponent: this.exponentAt(bestT), strength: this.probeStrength };
         }
 
         let freeLabel: ScreenPoint | null = null;
