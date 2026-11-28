@@ -209,7 +209,27 @@ function bootstrap(): void {
                 }
             });
         } else {
-            registerSW({ immediate: true });
+            registerSW({
+                immediate: true,
+                // Browsers only look for a new service worker on navigation, and installed phone
+                // apps are usually resumed from the background without one. Check whenever the
+                // app comes back to the foreground, and hourly while it stays open; autoUpdate
+                // mode then activates the new worker and reloads the page.
+                onRegisteredSW(_url, registration) {
+                    if (!registration) return;
+                    const check = () => {
+                        if (!navigator.onLine) return;
+                        void registration.update().catch(() => {});
+                    };
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.visibilityState === 'visible') check();
+                    });
+                    window.addEventListener('pageshow', (e) => {
+                        if (e.persisted) check();
+                    });
+                    setInterval(check, 60 * 60 * 1000);
+                },
+            });
         }
     }
 }
