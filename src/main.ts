@@ -67,15 +67,20 @@ function bootstrap(): void {
     };
     const loadCursor = () => {
         void import('./shell/FibonacciCursor').then(({ FibonacciCursor }) => {
-            cursor = new FibonacciCursor(() => !audio.isEnabled());
+            cursor = new FibonacciCursor(() => !audio.isEnabled(), FREEZE_MODE);
             cursor.mount();
             cursor.setHomeRoute(onHome);
+            // Let the home atlas place the spiral as one of its bodies (touch screens)
+            (activeUi as { attachCursor?: (c: FibonacciCursor) => void } | null)?.attachCursor?.(cursor);
         }).catch(() => {
             // Decorative only: without it the home atlas simply never runs the silence spiral
         });
     };
+    const finePointer = window.matchMedia?.('(pointer: fine)').matches === true;
     if (FREEZE_MODE) {
-        // No silence spiral in freeze mode: it would dolly the atlas away mid-snapshot
+        // Freeze mode never runs the silence dolly. Touch screens still get the static resting
+        // spiral (it is part of the atlas layout); the mouse-pointer spiral is skipped.
+        if (!finePointer) loadCursor();
     } else if (typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(loadCursor, { timeout: 1500 });
     } else {
