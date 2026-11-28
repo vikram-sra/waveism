@@ -232,11 +232,11 @@ describe('3D Scale Atlas Home Layout', () => {
         .map((m) => m.id);
     const freeIds = MODULE_CATALOG.filter((m) => scaleInfo.get(m.id)!.scaleFree).map((m) => m.id);
 
-    it('splits the catalog into 8 scale-bound and 4 scale-free modules', () => {
-        expect(axisIds).toHaveLength(8);
+    it('splits the catalog into 7 scale-bound and 5 scale-free modules', () => {
+        expect(axisIds).toHaveLength(7);
         expect(axisIds[0]).toBe('uncertainty');
         expect(axisIds[axisIds.length - 1]).toBe('cosmic');
-        expect(freeIds.sort()).toEqual(['arrow', 'chaos', 'fabric', 'wave_theory']);
+        expect(freeIds.sort()).toEqual(['arrow', 'chaos', 'fabric', 'resonance', 'wave_theory']);
     });
 
     it('orders scale-bound spheres along the ruler: left→right on landscape, bottom→top on portrait', () => {

@@ -36,10 +36,10 @@
   "uncertainty:measurement": "\\rho(t) \\to \\sum_i |\\langle i|\\psi\\rangle|^2 |i\\rangle\\langle i|,\\quad \\operatorname{Tr}(\\rho^2) \\le 1",
   "uncertainty:foam": "\\delta g_{\\mu\\nu} \\sim \\frac{\\ell_P}{L}",
 
-  "resonance:cymatics": "\\cos(m\\pi x)\\cos(n\\pi y) - \\cos(n\\pi x)\\cos(m\\pi y) = 0",
-  "resonance:gravity": "\\frac{dr}{dt} = -\\frac{64}{5}\\frac{G^3 m_1 m_2 (m_1 + m_2)}{c^5 r^3}",
+  "resonance:cymatics": "\\cos(m\\pi x)\\cos(n\\pi y) - \\cos(n\\pi x)\\cos(m\\pi y) = 0 \\quad (\\text{membrane approx. to } D\\nabla^4 w = \\rho h\\,\\omega^2 w)",
+  "resonance:gravity": "\\dot r = -\\frac{64}{5}\\frac{G^3 m_1 m_2 (m_1+m_2)}{c^5 r^3},\\quad \\dot f = \\frac{96}{5}\\pi^{8/3}\\left(\\frac{G\\mathcal{M}}{c^3}\\right)^{5/3} f^{11/3}",
   "resonance:pilot": "\\mathbf{v}(\\mathbf{x},t) = \\frac{\\hbar}{m}\\operatorname{Im}\\!\\left(\\frac{\\nabla\\psi}{\\psi}\\right)",
-  "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i)",
+  "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i),\\quad R e^{i\\psi} = \\frac{1}{N}\\sum_j e^{i\\theta_j}",
 
   "wave_theory:topology": "G = (V, E, \\Phi),\\quad H = T + V",
   "wave_theory:qft": "\\hat{\\psi}(x,t) = \\int \\frac{d^3k}{(2\\pi)^3}\\left(a_k e^{-ik\\cdot x} + a_k^\\dagger e^{ik\\cdot x}\\right)",

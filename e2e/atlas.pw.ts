@@ -5,13 +5,13 @@ import { expect, test, type Page } from '@playwright/test';
 const SCALE_ORDER = [
     'uncertainty',
     'quantum',
-    'resonance',
     'blackhole',
     'wormhole',
     'spacetime',
     'expansion',
     'cosmic',
     'wave_theory',
+    'resonance',
     'chaos',
     'arrow',
     'fabric',
@@ -155,7 +155,7 @@ for (const vp of VIEWPORTS) {
                 });
                 return { tethers, orbs };
             });
-            expect(rows.tethers.length).toBe(8);
+            expect(rows.tethers.length).toBe(7);
             for (const t of rows.tethers) {
                 const nearest = Math.min(...rows.orbs.map((o) => Math.hypot(o.x - t.x, o.y - t.y)));
                 expect(nearest, `tether start (${t.x}, ${t.y}) is off-centre`).toBeLessThan(1.5);
@@ -217,7 +217,7 @@ for (const vp of VIEWPORTS) {
             // Exponents are real superscripts set in the font's own digits (not U+207x glyphs)
             await expect(svg.locator('.atlas-end-sub tspan')).toHaveText(['−35', '25']);
             expect(await svg.locator('.atlas-tick').count()).toBeGreaterThan(8);
-            await expect(svg.locator(':scope > g:nth-of-type(2) > g')).toHaveCount(8);
+            await expect(svg.locator(':scope > g:nth-of-type(2) > g')).toHaveCount(7);
         });
 
         test('matches the visual baseline', async ({ page }) => {
