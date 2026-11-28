@@ -22,7 +22,9 @@ import {
 } from '../src/shell/FibonacciCursor';
 import { Page1MotionSystem, createDefaultCameraBasis } from '../src/shell/motionSystem';
 import { SPHERE_TOTEM_IDS, drawSphereTotem } from '../src/shell/sphereTotems';
-import { computeNodeMorph, computeOrganicWaveLayout } from '../src/shell/waveLayout';
+import { buildScaleInfo } from '../src/shell/ScaleAtlasHome';
+import { MODULE_CATALOG } from '../src/ontology/catalog';
+import { SCALE_REFERENCES, nearestScaleReference } from '../src/ontology/scaleReferences';
 
 function createMockContext(scene: THREE.Scene, camera: THREE.PerspectiveCamera): SceneMountContext {
     return {
@@ -78,7 +80,7 @@ describe('Phase 5 AdaptiveDprController', () => {
 });
 
 describe('Phase 5 All 13 SceneModules Lifecycle & Slider/TimeScale Boundary Fuzzer', () => {
-    it('mounts cleanly, survives extreme slider/pointer/NaN inputs across all 46 modes, and disposes with 0 leftover scene nodes', async () => {
+    it('mounts cleanly, survives extreme slider/pointer/NaN inputs across all 47 modes, and disposes with 0 leftover scene nodes', async () => {
         const entries: Array<{ id: string; load: () => Promise<SceneModule> }> = [
             { id: 'home', load: async () => new WaveManifoldScene() },
             ...Object.values(SCENE_REGISTRY).map((e) => ({ id: e.id, load: e.load })),
@@ -213,35 +215,117 @@ describe('Phase 5 CPU Per-Frame Budget Profiling Gate', () => {
     });
 });
 
-describe('Phase 5 Organic Wave Home Layout', () => {
-    it('scatters all 12 items within safe bounds without overlaps across desktop, tablet, and mobile seeds', () => {
-        const ids = Object.keys(SCENE_REGISTRY);
-        const viewports = [
-            [1440, 900],
-            [820, 1180],
-            [390, 844],
-        ];
+describe('3D Scale Atlas Home Layout', () => {
+    const settle = (w: number, h: number, pointer?: [number, number]) => {
+        const sys = new Page1MotionSystem();
+        sys.initOrbits(MODULE_CATALOG.map((m) => m.id), 7, buildScaleInfo());
+        const cam = createDefaultCameraBasis(w, h);
+        const gravity = createGravityWaveState();
+        if (pointer) sys.setPointer(pointer[0], pointer[1]);
+        let out = sys.step(1 / 60, 0, cam, gravity);
+        for (let i = 1; i <= 240; i++) out = sys.step(1 / 60, i / 60, cam, gravity);
+        return { sys, out, byId: new Map(out.map((o) => [o.id, o])) };
+    };
+    const scaleInfo = buildScaleInfo();
+    const axisIds = MODULE_CATALOG.filter((m) => !scaleInfo.get(m.id)!.scaleFree)
+        .sort((a, b) => a.scaleOrder - b.scaleOrder)
+        .map((m) => m.id);
+    const freeIds = MODULE_CATALOG.filter((m) => scaleInfo.get(m.id)!.scaleFree).map((m) => m.id);
 
-        for (const [w, h] of viewports) {
-            const layoutA = computeOrganicWaveLayout(ids, w, h, 101);
-            const layoutB = computeOrganicWaveLayout(ids, w, h, 202);
-            expect(layoutA).toHaveLength(12);
-            expect(layoutA.map((p) => p.id)).not.toEqual(layoutB.map((p) => p.id));
+    it('splits the catalog into 7 scale-bound and 5 scale-free modules', () => {
+        expect(axisIds).toHaveLength(7);
+        expect(axisIds[0]).toBe('uncertainty');
+        expect(axisIds[axisIds.length - 1]).toBe('cosmic');
+        expect(freeIds.sort()).toEqual(['arrow', 'chaos', 'fabric', 'resonance', 'wave_theory']);
+    });
 
-            for (const p of layoutA) {
-                expect(p.xPct).toBeGreaterThanOrEqual(10);
-                expect(p.xPct).toBeLessThanOrEqual(90);
-                expect(p.yPct).toBeGreaterThanOrEqual(13);
-                expect(p.yPct).toBeLessThanOrEqual(87);
+    it('orders scale-bound spheres along the ruler: left→right on landscape, bottom→top on portrait', () => {
+        const wide = settle(1440, 900);
+        const xs = axisIds.map((id) => wide.byId.get(id)!.screenX);
+        for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
+
+        const tall = settle(390, 844);
+        const ys = axisIds.map((id) => tall.byId.get(id)!.screenY);
+        for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThan(ys[i - 1]);
+    });
+
+    it('floats scale-free spheres above the ruler', () => {
+        for (const [w, h] of [[1440, 900], [390, 844]]) {
+            const { byId } = settle(w, h);
+            const freeY = Math.max(...freeIds.map((id) => byId.get(id)!.screenY));
+            const axisY = Math.min(...axisIds.map((id) => byId.get(id)!.screenY));
+            expect(freeY, `${w}x${h}`).toBeLessThan(axisY + 40);
+        }
+    });
+
+    it('keeps every sphere on screen with no two sphere discs overlapping on desktop, tablet and phone', () => {
+        for (const [w, h] of [[1440, 900], [1024, 768], [820, 1180], [390, 844]]) {
+            const { out } = settle(w, h);
+            for (const o of out) {
+                expect(o.screenX, `${o.id} @${w}x${h}`).toBeGreaterThan(0);
+                expect(o.screenX, `${o.id} @${w}x${h}`).toBeLessThan(w);
+                expect(o.screenY, `${o.id} @${w}x${h}`).toBeGreaterThan(48);
+                expect(o.screenY, `${o.id} @${w}x${h}`).toBeLessThan(h);
+                expect(o.opacity).toBeGreaterThan(0.25);
             }
-
-            // Ensure no two nodes are collapsed onto the same spot
-            for (let i = 0; i < layoutA.length; i++) {
-                for (let j = i + 1; j < layoutA.length; j++) {
-                    const dist = Math.hypot(layoutA[i].xPct - layoutA[j].xPct, layoutA[i].yPct - layoutA[j].yPct);
-                    expect(dist).toBeGreaterThan(4.5);
+            for (let i = 0; i < out.length; i++) {
+                for (let j = i + 1; j < out.length; j++) {
+                    // Rendered sphere diameter matches ScaleAtlasHome (74 px, 56 px at ≤640 px wide) × perspective scale
+                    const base = w <= 640 ? 56 : 74;
+                    const minGap = 0.5 * base * (out[i].scale + out[j].scale);
+                    const d = Math.hypot(out[i].screenX - out[j].screenX, out[i].screenY - out[j].screenY);
+                    expect(d, `${out[i].id}/${out[j].id} @${w}x${h}`).toBeGreaterThan(minGap);
                 }
             }
+        }
+    });
+
+    it('treats the pointer as a probe: nearby spheres lift toward the viewer and the ruler reads out its scale', () => {
+        const rest = settle(1440, 900);
+        const target = rest.byId.get('blackhole')!;
+        const ndc: [number, number] = [(target.screenX / 1440) * 2 - 1, 1 - (target.screenY / 900) * 2];
+        const probed = settle(1440, 900, ndc);
+        expect(probed.byId.get('blackhole')!.signalLock).toBeGreaterThan(0.3);
+        expect(probed.byId.get('blackhole')!.camDepth).toBeLessThan(target.camDepth);
+
+        const guides = probed.sys.getGuides()!;
+        expect(guides.probe).not.toBeNull();
+        expect(guides.minExponent).toBe(-35);
+        expect(guides.maxExponent).toBe(25);
+        const exps = guides.ticks.map((t) => t.exponent);
+        expect(exps).toEqual([...exps].sort((a, b) => a - b));
+
+        // Moving the probe toward the cosmic end raises the read-out exponent
+        const left = settle(1440, 900, [-0.7, -0.3]).sys.getGuides()!.probe!.exponent;
+        const right = settle(1440, 900, [0.7, -0.3]).sys.getGuides()!.probe!.exponent;
+        expect(right).toBeGreaterThan(left);
+    });
+});
+
+describe('3D Scale Atlas ruler read-out reach', () => {
+    it('reaches every reference within the ruler span on landscape and portrait (continuous probe exponent)', () => {
+        const reachable = SCALE_REFERENCES.filter((r) => r.exponent <= 25).map((r) => r.label);
+        for (const [w, h] of [[1440, 900], [390, 844]]) {
+            const sys = new Page1MotionSystem();
+            sys.initOrbits(MODULE_CATALOG.map((m) => m.id), 7, buildScaleInfo());
+            const cam = createDefaultCameraBasis(w, h);
+            const gravity = createGravityWaveState();
+            const seen = new Set<string>();
+            let prev: ReturnType<typeof nearestScaleReference> = null;
+            let t = 0;
+            for (let k = 0; k <= 400; k++) {
+                const s = -1 + (2 * k) / 400;
+                // Sweep along the ruler: horizontal on landscape, vertical on portrait
+                if (w > h) sys.setPointer(s, -0.3);
+                else sys.setPointer(0, s);
+                for (let i = 0; i < 6; i++) sys.step(1 / 60, (t += 1 / 60), cam, gravity);
+                const probe = sys.getGuides()?.probe;
+                if (!probe) continue;
+                prev = nearestScaleReference(probe.exponent, prev);
+                if (prev) seen.add(prev.label);
+            }
+            const missing = reachable.filter((l) => !seen.has(l));
+            expect(missing, `${w}x${h}`).toEqual([]);
         }
     });
 });
@@ -337,27 +421,7 @@ describe('Phase 5 Spinning Fibonacci Spiral Pointer', () => {
     });
 });
 
-describe('Phase 5 Broad Wave Morph & Page 1 Coupled Motion System', () => {
-    it('stays quiet when pointer is distant/idle and gives smooth broad excitation at 400px with 8-axis radii', () => {
-        const rest = computeNodeMorph(400, 300, 4000, 3000, 0, 0, 1.2, 540, 1);
-        expect(rest.energy).toBeCloseTo(0, 6);
-        expect(rest.tx).toBeCloseTo(0, 6);
-        expect(rest.ty).toBeCloseTo(0, 6);
-        expect(rest.chromaPx).toBeCloseTo(0, 6);
-        expect(rest.radii).toHaveLength(8);
-        expect(rest.borderRadius).toContain('/');
-
-        const broad = computeNodeMorph(400, 300, 800, 300, 18, -8, 1.2, 540, 1);
-        expect(broad.energy).toBeGreaterThan(0.2);
-        expect(broad.radii).toHaveLength(8);
-        for (const r of broad.radii) {
-            expect(r).toBeGreaterThanOrEqual(2);
-            expect(r).toBeLessThanOrEqual(34);
-        }
-        expect(Math.abs(broad.tx)).toBeLessThanOrEqual(16);
-        expect(broad.borderRadius).not.toBe(rest.borderRadius);
-    });
-
+describe('Phase 5 Page 1 Coupled Motion System', () => {
     it('remains undisturbed vacuum at rest, warps space fabric on pointer movement, and renders all 12 sphere totems', () => {
         const state = createGravityWaveState();
         for (let i = 0; i < 60; i++) {
@@ -487,6 +551,12 @@ describe('Phase 5 Broad Wave Morph & Page 1 Coupled Motion System', () => {
                 strokeCalls++;
             },
             setLineDash: () => { },
+            clip: () => { },
+            scale: () => { },
+            fillRect: () => { },
+            createRadialGradient: () => ({ addColorStop: () => { } }),
+            shadowColor: '',
+            shadowBlur: 0,
             fillStyle: '',
             strokeStyle: '',
             lineWidth: 1,

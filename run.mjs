@@ -9,13 +9,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(ROOT, 'dist');
-const MODULES_DIR = path.join(ROOT, 'modules');
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = Number(process.env.PORT) || 8000;
 const MAX_PORT_TRIES = 10;
@@ -48,8 +45,8 @@ Usage:
 Commands:
   dev             Start Vite dev server with TypeScript/HMR (runs verify first unless --no-verify)
   serve           Start local static HTTP server for built dist/
-  verify          Run JS/CSS/HTML/PWA/physics checks (aliases: check, test)
-  list            List index and all visualization module routes
+  verify          Run SPA entry/source guards (aliases: check, test)
+  list            List the home route and all module routes
   help            Show this help message (flags: -h, --help)
 
 Options:
@@ -121,64 +118,14 @@ function parseArgs(argv) {
     return opts;
 }
 
-function getHtmlFiles() {
-    const modules = fs.readdirSync(MODULES_DIR)
-        .filter((f) => f.endsWith('.html'))
-        .sort()
-        .map((f) => path.posix.join('modules', f));
-    return ['index.html', ...modules];
-}
-
 function listModules() {
-    for (const rel of getHtmlFiles()) {
-        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        const m = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-        const title = m ? m[1].replace(/\s+/g, ' ').trim() : '(untitled)';
-        const route = rel === 'index.html' ? '/' : `/${rel}`;
-        console.log(`${route.padEnd(28)} ${title}`);
-    }
-}
-
-function checkBraces(text, label) {
-    let depth = 0;
-    let inStr = null;
-    let inComment = false;
-
-    for (let i = 0; i < text.length; i++) {
-        const c = text[i];
-        const n = text[i + 1];
-        if (inComment) {
-            if (c === '*' && n === '/') {
-                inComment = false;
-                i++;
-            }
-            continue;
-        }
-        if (inStr) {
-            if (c === '\\') {
-                i++;
-                continue;
-            }
-            if (c === inStr) inStr = null;
-            continue;
-        }
-        if (c === '/' && n === '*') {
-            inComment = true;
-            i++;
-            continue;
-        }
-        if (c === '"') {
-            inStr = c;
-            continue;
-        }
-        if (c === '{') {
-            depth++;
-        } else if (c === '}') {
-            depth--;
-            assert(depth >= 0, `Negative brace depth in ${label} near offset ${i}`);
-        }
-    }
-    assert.equal(depth, 0, `Unbalanced braces (${depth}) in ${label}`);
+    const scenesDir = path.join(ROOT, 'src', 'scenes');
+    const slugs = fs.readdirSync(scenesDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && d.name !== 'home')
+        .map((d) => d.name)
+        .sort();
+    console.log(`${'/'.padEnd(28)} Home — 3D scale atlas`);
+    for (const slug of slugs) console.log(`/modules/${slug}`);
 }
 
 function runCheck(name, fn) {
@@ -193,198 +140,44 @@ function runCheck(name, fn) {
 }
 
 function verify() {
-    const htmlFiles = getHtmlFiles();
-    const threeModules = htmlFiles.filter((f) => f !== 'index.html' && f !== 'modules/wave_theory.html');
-    const jsFiles = [
-        'sw.js',
-        'components/shared.js',
-        'components/hamiltonian_physics.js',
-        'components/physics_ontology.js',
-    ];
+    // Source-level guards for the SPA entry. Bundle, budget, SEO and PWA checks live in
+    // scripts/verify-budgets.mjs; physics conservation lives in the Vitest suites.
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
     const results = [
-        runCheck('JS syntax', () => {
-            for (const rel of jsFiles) {
-                const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                new vm.Script(code, { filename: rel });
-            }
-            let inlineCount = 0;
-            for (const rel of htmlFiles) {
-                const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi)) {
-                    const attrs = m[1] || '';
-                    if (/type\s*=\s*["']application\/ld\+json["']/i.test(attrs)) {
-                        JSON.parse(m[2]);
-                        continue;
-                    }
-                    inlineCount++;
-                    new vm.Script(m[2], { filename: `${rel}#script${inlineCount}` });
-                }
-            }
-            return `${jsFiles.length} JS files, ${inlineCount} inline <script> blocks`;
+        runCheck('index.html entry & viewport', () => {
+            assert(html.includes('/src/main.ts'), 'index.html missing Vite entry /src/main.ts');
+            assert(html.includes('viewport-fit=cover'), 'index.html missing viewport-fit=cover');
+            assert(!/user-scalable=no/i.test(html), 'index.html contains user-scalable=no');
+            assert(!/no-store/i.test(html), 'index.html contains Cache-Control: no-store');
+            assert(/<canvas\b[^>]*id="waveism-stage"/.test(html), 'index.html missing #waveism-stage canvas');
+            assert(/<div\b[^>]*id="app-shell"/.test(html), 'index.html missing #app-shell root');
+            return 'Vite entry, safe-area viewport, zoomable, stage + shell roots';
         }),
 
-        runCheck('CSS braces & @import', () => {
-            const sharedCss = fs.readFileSync(path.join(ROOT, 'components/shared.css'), 'utf8');
-            assert(!/@import\b/.test(sharedCss), 'components/shared.css contains @import');
-            checkBraces(sharedCss, 'components/shared.css');
-
-            let styleCount = 0;
-            for (const rel of htmlFiles) {
-                const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
-                    styleCount++;
-                    checkBraces(m[1], `${rel} <style>#${styleCount}`);
-                }
+        runCheck('index.html self-hosted & structured data', () => {
+            // Loaded resources only: canonical/alternate links are metadata, not fetches
+            for (const m of html.matchAll(/<(script|link)\b([^>]*)>/gi)) {
+                const attrs = m[2];
+                if (m[1].toLowerCase() === 'link' && /\brel=["'](?:canonical|alternate)["']/i.test(attrs)) continue;
+                const url = attrs.match(/\b(?:src|href)=["']((?:https?:)?\/\/[^"']+)/i);
+                assert(!url, `external resource ${url?.[1]}`);
             }
-            return `components/shared.css + ${styleCount} <style> blocks`;
+            let ldCount = 0;
+            for (const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+                JSON.parse(m[1]);
+                ldCount++;
+            }
+            const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi)];
+            assert(inline.length === 0, `${inline.length} inline executable <script> block(s) — keep scripts in src/`);
+            return `0 external scripts/styles, ${ldCount} JSON-LD block(s) valid`;
         }),
 
-        runCheck('HTML & regression guards', () => {
-            for (const rel of htmlFiles) {
-                const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                assert(!/no-store/i.test(html), `${rel} contains Cache-Control: no-store`);
-                assert(!/user-scalable=no/i.test(html), `${rel} contains user-scalable=no`);
-                assert(!/shared\.(css|js)\?v=5/.test(html), `${rel} still references ?v=5`);
-                assert(html.includes('viewport-fit=cover'), `${rel} missing viewport-fit=cover`);
-                if (rel === 'index.html') {
-                    assert(html.includes('/src/main.ts'), 'index.html missing Vite entry /src/main.ts');
-                } else {
-                    assert(html.includes('shared.css?v=6'), `${rel} missing shared.css?v=6`);
-                    assert(html.includes('shared.js?v=6'), `${rel} missing shared.js?v=6`);
-                    assert(html.includes('createManagedLoop'), `${rel} missing createManagedLoop`);
-                }
+        runCheck('No legacy pre-SPA sources', () => {
+            for (const rel of ['modules', 'components', 'sw.js', 'manifest.json']) {
+                assert(!fs.existsSync(path.join(ROOT, rel)), `legacy ${rel} reappeared at repo root`);
             }
-            for (const rel of threeModules) {
-                const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                for (const sym of ['disposeThreeGroup', 'createOptimizedRenderer', 'createManagedLoop', 'syncZoomUI']) {
-                    assert(html.includes(sym), `${rel} missing ${sym}`);
-                }
-                assert(!html.includes('0.01 * timeScale'), `${rel} still uses fixed 0.01 * timeScale instead of realDt`);
-            }
-
-            for (const rel of htmlFiles) {
-                const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                if (html.includes('three.min.js')) {
-                    assert(html.includes('integrity="sha512-'), `${rel} missing SRI integrity hash on three.min.js`);
-                }
-            }
-
-            const sharedJs = fs.readFileSync(path.join(ROOT, 'components/shared.js'), 'utf8');
-            assert(
-                sharedJs.includes("document.getElementById('background-stars') || document.getElementById('three-container')"),
-                'components/shared.js starfield container order must prioritize #background-stars',
-            );
-
-            const chaosHtml = fs.readFileSync(path.join(ROOT, 'modules/chaos.html'), 'utf8');
-            assert(chaosHtml.includes('arm1.rotation.z = pendulumData.a1'), 'modules/chaos.html pendulum arm1 sign inverted');
-
-            const arrowHtml = fs.readFileSync(path.join(ROOT, 'modules/arrow.html'), 'utf8');
-            assert(arrowHtml.includes('6 - pos[i + k]'), 'modules/arrow.html missing specular wall reflection');
-
-            const quantumHtml = fs.readFileSync(path.join(ROOT, 'modules/quantum.html'), 'utf8');
-            assert(quantumHtml.includes('old.material.map.dispose()'), 'modules/quantum.html missing CanvasTexture disposal');
-
-            const wt = fs.readFileSync(path.join(ROOT, 'modules/wave_theory.html'), 'utf8');
-            assert(!/three\.min\.js/i.test(wt), 'modules/wave_theory.html loads three.min.js');
-            assert(!/mathjax/i.test(wt), 'modules/wave_theory.html loads MathJax');
-            assert(/'?reality'?\s*:/.test(wt), 'modules/wave_theory.html missing reality in modeParams');
-
-            assert(!fs.readFileSync(path.join(ROOT, 'modules/cosmic.html'), 'utf8').includes('pos.getZ('),
-                'modules/cosmic.html calls pos.getZ(');
-
-            const res = fs.readFileSync(path.join(ROOT, 'modules/resonance.html'), 'utf8');
-            assert(!/PlaneGeometry[\s\S]{0,600}pos\.setY\(/.test(res)
-                && !/gravity_grid[\s\S]{0,400}pos\.getZ\(/.test(res)
-                && !/pilot_grid[\s\S]{0,400}pos\.getZ\(/.test(res),
-                'modules/resonance.html has PlaneGeometry axis mismatch');
-
-            assert(fs.readFileSync(path.join(ROOT, 'modules/quantum.html'), 'utf8').includes('sMatA.clone()'),
-                'modules/quantum.html missing sMatA.clone()');
-
-            return `${htmlFiles.length} HTML pages (${threeModules.length} Three.js modules)`;
-        }),
-
-        runCheck('PWA & Service Worker assets', () => {
-            const swTxt = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-            const sandbox = {
-                self: { addEventListener() {} },
-                caches: {},
-                location: { origin: 'https://example.com' },
-            };
-            vm.runInNewContext(
-                `${swTxt}\nthis.__ASSETS__ = [...(typeof CORE_ASSETS !== "undefined" ? CORE_ASSETS : []), ...(typeof PAGE_ASSETS !== "undefined" ? PAGE_ASSETS : [])];`,
-                sandbox,
-            );
-            assert(sandbox.__ASSETS__.length > 0, 'No assets extracted from sw.js');
-
-            let swLocal = 0;
-            for (const asset of sandbox.__ASSETS__) {
-                if (/^https?:/.test(asset)) continue;
-                const rel = asset.replace(/^\.\//, '').split('?')[0] || 'index.html';
-                const target = path.join(ROOT, rel === '' ? 'index.html' : rel);
-                assert(fs.existsSync(target), `Missing sw.js asset: ${rel} (from ${asset})`);
-                swLocal++;
-            }
-
-            const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
-            assert(Array.isArray(manifest.icons) && manifest.icons.length > 0, 'manifest.json has no icons');
-            for (const icon of manifest.icons) {
-                const rel = String(icon.src || '').replace(/^\.\//, '').split('?')[0];
-                assert(rel && fs.existsSync(path.join(ROOT, rel)), `Missing manifest icon: ${icon.src}`);
-            }
-
-            return `${swLocal} local SW assets, ${manifest.icons.length} manifest icons`;
-        }),
-
-        runCheck('Hamiltonian energy conservation', () => {
-            const simCtx = { window: {}, performance };
-            const code = `${fs.readFileSync(path.join(ROOT, 'components/physics_ontology.js'), 'utf8')}\n${fs.readFileSync(path.join(ROOT, 'components/hamiltonian_physics.js'), 'utf8')}\nthis.__EXPORTS__ = { HamiltonianSystem, PHYSICS_ONTOLOGY };`;
-            vm.runInNewContext(code, simCtx);
-
-            const { HamiltonianSystem, PHYSICS_ONTOLOGY } = simCtx.__EXPORTS__;
-            assert(HamiltonianSystem && PHYSICS_ONTOLOGY, 'Failed to load HamiltonianSystem / PHYSICS_ONTOLOGY');
-
-            const sys = new HamiltonianSystem();
-            const first12 = PHYSICS_ONTOLOGY.nodes.slice(0, 12);
-            first12.forEach((node, i) => {
-                sys.addNode({
-                    ...node,
-                    x: ((i % 4) - 1.5) * 140,
-                    y: (Math.floor(i / 4) - 1.5) * 140,
-                    z: ((i % 3) - 1) * 40,
-                });
-            });
-
-            const rawLinks = PHYSICS_ONTOLOGY.links || PHYSICS_ONTOLOGY.edges || [];
-            const ids = new Set(first12.map((n) => n.id));
-            let linksAdded = 0;
-            for (const l of rawLinks) {
-                if (ids.has(l.source) && ids.has(l.target) && sys.addLink(l.source, l.target, l)) {
-                    linksAdded++;
-                }
-            }
-
-            sys.applyAllForces(0.05, false);
-            sys.nodes.forEach((n) => { n.acceleration = n.force.multiply(1 / n.mass); });
-            sys.updateEnergies();
-            const e0 = sys.totalEnergy;
-
-            let maxDrift = 0;
-            for (let f = 0; f < 200; f++) {
-                sys.update(0.016, { gravityStrength: 0.05, enableDamping: false });
-                assert(
-                    Number.isFinite(sys.kineticEnergy)
-                    && Number.isFinite(sys.potentialEnergy)
-                    && Number.isFinite(sys.totalEnergy),
-                    `Non-finite energy at frame ${f}`,
-                );
-                const drift = sys.getEnergyDrift();
-                if (drift > maxDrift) maxDrift = drift;
-            }
-            assert(maxDrift < 0.01, `Energy drift ${maxDrift} exceeded 0.01`);
-
-            return `12 nodes, ${linksAdded} links, E0=${e0.toFixed(1)}, maxDrift=${maxDrift.toExponential(3)}`;
+            return 'modules/, components/, root sw.js and manifest.json retired';
         }),
     ];
 

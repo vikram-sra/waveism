@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * Modules already ported to the Vite SPA shell. During the Strangler migration,
- * unported legacy HTML pages remain copied into dist/modules/ so every card works.
- */
+/** Module slugs served by the SPA (dev-server rewrite for /modules/<slug> and /modules/<slug>.html). */
 export const PORTED_MODULES = new Set<string>([
     'uncertainty',
     'quantum',
@@ -54,39 +52,23 @@ function mathmlCompilePlugin(): Plugin {
     };
 }
 
-function legacyStranglerPlugin(): Plugin {
+/** Copies root static assets (images, icons, favicon) into dist/ after the bundle is written. */
+function staticAssetsPlugin(): Plugin {
     const dirsToCopy = ['assets', 'icons'];
     const filesToCopy = ['favicon.png'];
 
     return {
-        name: 'waveism-legacy-strangler',
+        name: 'waveism-static-assets',
         apply: 'build',
         closeBundle() {
             const distDir = path.resolve(ROOT_DIR, 'dist');
-
             for (const dir of dirsToCopy) {
                 const src = path.resolve(ROOT_DIR, dir);
-                if (fs.existsSync(src)) {
-                    fs.cpSync(src, path.join(distDir, dir), { recursive: true, force: true });
-                }
+                if (fs.existsSync(src)) fs.cpSync(src, path.join(distDir, dir), { recursive: true, force: true });
             }
-
             for (const file of filesToCopy) {
                 const src = path.resolve(ROOT_DIR, file);
-                if (fs.existsSync(src)) {
-                    fs.copyFileSync(src, path.join(distDir, file));
-                }
-            }
-
-            const srcModules = path.resolve(ROOT_DIR, 'modules');
-            const destModules = path.join(distDir, 'modules');
-            fs.mkdirSync(destModules, { recursive: true });
-            for (const entry of fs.readdirSync(srcModules)) {
-                if (!entry.endsWith('.html')) continue;
-                const slug = entry.replace(/\.html$/, '');
-                if (!PORTED_MODULES.has(slug)) {
-                    fs.copyFileSync(path.join(srcModules, entry), path.join(destModules, entry));
-                }
+                if (fs.existsSync(src)) fs.copyFileSync(src, path.join(distDir, file));
             }
         },
     };
@@ -113,7 +95,7 @@ export default defineConfig({
     plugins: [
         devSpaRewritePlugin(),
         mathmlCompilePlugin(),
-        legacyStranglerPlugin(),
+        staticAssetsPlugin(),
         VitePWA({
             strategies: 'injectManifest',
             srcDir: 'src',
@@ -144,11 +126,15 @@ export default defineConfig({
             },
             injectManifest: {
                 globPatterns: ['**/*.{js,css,html,woff2,png,json}'],
-                globIgnores: ['modules/**', 'components/**', '**/*-{cyrillic,greek,vietnamese}*.woff2'],
+                globIgnores: ['modules/**', '**/*-{cyrillic,greek,vietnamese}*.woff2'],
                 maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
             },
         }),
     ],
+    test: {
+        // Only this checkout's suites (agent worktrees under .claude/ carry their own copies)
+        include: ['tests/**/*.test.ts'],
+    },
     build: {
         target: 'es2022',
         sourcemap: false,

@@ -3,7 +3,7 @@
   "uncertainty": "\\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
   "quantum": "i\\hbar \\frac{\\partial \\psi}{\\partial t} = \\hat{H}\\psi",
   "resonance": "\\nabla^2 \\psi - \\frac{1}{c^2}\\frac{\\partial^2 \\psi}{\\partial t^2} = 0",
-  "wave_theory": "G = (V, E, \\Phi)",
+  "wave_theory": "G = (V, E),\\quad E \\subseteq V \\times V \\ \\text{acyclic}",
   "chaos": "\\dot{x} = \\sigma(y - x),\\; \\dot{y} = x(\\rho - z) - y,\\; \\dot{z} = xy - \\beta z",
   "arrow": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
   "fabric": "ds^2 = -c^2 dt^2 + dx^2 + dy^2 + dz^2",
@@ -36,14 +36,14 @@
   "uncertainty:measurement": "\\rho(t) \\to \\sum_i |\\langle i|\\psi\\rangle|^2 |i\\rangle\\langle i|,\\quad \\operatorname{Tr}(\\rho^2) \\le 1",
   "uncertainty:foam": "\\delta g_{\\mu\\nu} \\sim \\frac{\\ell_P}{L}",
 
-  "resonance:cymatics": "\\cos(m\\pi x)\\cos(n\\pi y) - \\cos(n\\pi x)\\cos(m\\pi y) = 0",
-  "resonance:gravity": "\\frac{dr}{dt} = -\\frac{64}{5}\\frac{G^3 m_1 m_2 (m_1 + m_2)}{c^5 r^3}",
+  "resonance:cymatics": "\\cos(m\\pi x)\\cos(n\\pi y) - \\cos(n\\pi x)\\cos(m\\pi y) = 0 \\quad (\\text{membrane approx. to } D\\nabla^4 w = \\rho h\\,\\omega^2 w)",
+  "resonance:gravity": "\\dot r = -\\frac{64}{5}\\frac{G^3 m_1 m_2 (m_1+m_2)}{c^5 r^3},\\quad \\dot f = \\frac{96}{5}\\pi^{8/3}\\left(\\frac{G\\mathcal{M}}{c^3}\\right)^{5/3} f^{11/3}",
   "resonance:pilot": "\\mathbf{v}(\\mathbf{x},t) = \\frac{\\hbar}{m}\\operatorname{Im}\\!\\left(\\frac{\\nabla\\psi}{\\psi}\\right)",
-  "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i)",
+  "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i),\\quad R e^{i\\psi} = \\frac{1}{N}\\sum_j e^{i\\theta_j}",
 
-  "wave_theory:topology": "G = (V, E, \\Phi),\\quad H = T + V",
-  "wave_theory:qft": "\\hat{\\psi}(x,t) = \\int \\frac{d^3k}{(2\\pi)^3}\\left(a_k e^{-ik\\cdot x} + a_k^\\dagger e^{ik\\cdot x}\\right)",
-  "wave_theory:bohmian": "i\\hbar\\partial_t\\psi = -\\frac{\\hbar^2}{2m}\\nabla^2\\psi + V\\psi,\\quad \\dot{\\mathbf{x}} = \\frac{\\nabla S}{m}",
+  "wave_theory:topology": "U(\\mathbf{x}) = \\sum_{i<j}\\frac{k_C}{\\sqrt{r_{ij}^2+\\varepsilon^2}} + \\sum_{(a,b)\\in E}\\tfrac{k_s}{2}(r_{ab}-\\ell_{ab})^2 + \\sum_i\\Big[\\tfrac{\\lambda k_w}{2}|\\mathbf{x}_i|^2 + \\tfrac{k_z}{2}(z_i - z_{L(i)})^2\\Big],\\quad \\ddot{\\mathbf{x}}_i = -\\nabla_i U - \\gamma\\dot{\\mathbf{x}}_i",
+  "wave_theory:qft": "\\hat{\\phi}(x) = \\int\\!\\frac{d^3k}{(2\\pi)^3}\\frac{1}{\\sqrt{2\\omega_k}}\\left(a_{\\mathbf{k}}e^{-ik\\cdot x} + a_{\\mathbf{k}}^\\dagger e^{ik\\cdot x}\\right),\\quad \\omega_k = \\sqrt{|\\mathbf{k}|^2+\\mu^2}",
+  "wave_theory:bohmian": "i\\hbar\\,\\partial_t\\psi = -\\frac{\\hbar^2}{2m}\\partial_x^2\\psi,\\quad \\dot{x} = \\frac{\\hbar}{m}\\operatorname{Im}\\frac{\\partial_x\\psi}{\\psi}",
 
   "arrow:entropy": "S = k_B \\ln \\Omega,\\quad \\Delta S_{\\text{univ}} \\ge 0",
   "arrow:demon": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
@@ -52,6 +52,7 @@
   "fabric:simultaneity": "t' = \\gamma\\left(t - \\frac{vx}{c^2}\\right),\\quad \\gamma = \\frac{1}{\\sqrt{1 - \\beta^2}}",
   "fabric:expansion": "\\mathbf{r}_{\\text{phys}}(t) = a(t)\\,\\mathbf{x}_{\\text{comoving}}",
   "fabric:diffusion": "\\langle r^2(t) \\rangle = 6 D t",
+  "fabric:emc2": "E^2=(pc)^2+(m_0c^2)^2",
 
   "wormhole:morris-thorne": "z(r) = \\pm b_0 \\ln\\!\\left(\\frac{r}{b_0} + \\sqrt{\\frac{r^2}{b_0^2} - 1}\\right)",
   "wormhole:ellis": "ds^2 = -c^2 dt^2 + dl^2 + (b_0^2 + l^2)\\,d\\Omega^2",
@@ -68,6 +69,6 @@
   "expansion:timeline": "H^2 = H_0^2\\left(\\Omega_m a^{-3} + \\Omega_\\Lambda\\right)",
 
   "cosmic:web": "\\delta(\\mathbf{x}, t) = \\frac{\\rho(\\mathbf{x}, t) - \\bar{\\rho}}{\\bar{\\rho}}",
-  "cosmic:bao": "r_s = \\int_0^{t_{\\text{rec}}} \\frac{c_s(t)}{a(t)}\\,dt \\approx 147\\text{ Mpc}",
-  "cosmic:emc2": "E^2 = (pc)^2 + (m_0 c^2)^2"
+  "cosmic:zeldovich": "\\mathbf{x}(\\mathbf{q},t)=\\mathbf{q}-D(t)\\,\\nabla_{\\mathbf{q}}\\phi(\\mathbf{q}),\\quad \\frac{\\rho}{\\bar\\rho}=\\prod_{i=1}^{3}\\frac{1}{1-D\\lambda_i}",
+  "cosmic:bao": "r_d=\\int_{z_d}^{\\infty}\\frac{c_s(z)}{H(z)}\\,dz,\\quad c_s=\\frac{c}{\\sqrt{3(1+R)}},\\quad R=\\frac{3\\rho_b}{4\\rho_\\gamma}\\approx 147\\ \\text{Mpc}"
 }

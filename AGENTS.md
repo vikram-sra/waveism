@@ -1,6 +1,6 @@
 # Waveism — Agent Guide
 
-Interactive 3D physics atlas: 12 real-time simulations ordered by physical scale, from the Planck length (10⁻³⁵ m) to the cosmic web (10²⁶ m). Vite 6 + strict TypeScript + Three.js r172 (WebGL2), no UI framework. Live at `waveism.duar.one` (Netlify, publishes `dist/`).
+Interactive 3D physics atlas: 12 real-time simulations ordered by physical scale, from the Planck length (10⁻³⁵ m) to the cosmic web (10²³–10²⁵ m). Vite 6 + strict TypeScript + Three.js r172 (WebGL2), no UI framework. Live at `waveism.duar.one` (Netlify, publishes `dist/`).
 
 This file is the shared brief for every coding agent (Claude Code, Gemini CLI, Antigravity, Codex…). Specialist agents live in [`agents/`](agents/).
 
@@ -12,7 +12,9 @@ This file is the shared brief for every coding agent (Claude Code, Gemini CLI, A
 | Typecheck | `npm run typecheck` |
 | Unit / physics tests | `npm test` (Vitest, Node — no browser) |
 | Production build | `npm run build` (tsc → vite build → prerender SEO shells) |
-| Full release gate | `npm run verify` (typecheck + tests + build + budgets + legacy audit + agent sync check) |
+| Browser tests | `npm run build && npm run e2e` (Playwright on `vite preview`, pages loaded with `?freeze`) |
+| Screenshot baselines | `npm run e2e:update` (rewrites this OS's baselines in `e2e/__screenshots__/`; review the images before committing) |
+| Full release gate | `npm run verify` (typecheck + tests + build + budgets + `run.mjs` source guards + agent sync check) |
 | Regenerate agent wrappers | `npm run agents:sync` |
 
 Never report work as done without `npm run typecheck && npm test` passing; for anything that touches the bundle, also `npm run build && node scripts/verify-budgets.mjs`.
@@ -31,16 +33,17 @@ src/ontology/catalog.ts         MODULE_CATALOG (ModuleMeta), EPISTEMIC_META, REG
 src/ontology/equations.source.json  LaTeX → MathML at build time (virtual:waveism-mathml, temml)
 src/shell/                      ScaleAtlasHome + motionSystem (home), ModuleShell (module HUD),
                                 FibonacciCursor (silence spiral), sphereTotems, shell.css
-tests/phaseN.test.ts            physics conservation, lifecycle fuzzers, VRAM swap stress, budgets
+tests/*.test.ts                 Vitest: physics conservation, lifecycle fuzzers, VRAM swap stress, atlas layout
+e2e/*.pw.ts                     Playwright: home layout/label overlap, touch & keyboard, every module route, screenshots
 scripts/                        verify-budgets.mjs, prerender-routes.mjs, sync-agents.mjs
-modules/, components/           LEGACY pre-SPA pages, still copied into dist/ — do not extend
+run.mjs                         CLI: dev / serve dist / source guards (`verify`) / list routes
 ```
 
 ### SceneModule contract (`src/engine/types.ts`)
 
 `mount(ctx)` → `update(realDt, elapsed)` → `dispose()`, plus `isSettled()` and optional `getModes/setMode/setParam/setTimeScale/reset/getTelemetry/onPointerTap/onPointerHover`. Each mode is a `ModeSpec` (`src/ontology/types.ts`) with `epistemicTier`, `equationKey`, `slider` bounds, `caveat`, `waveismBridge`, `sources`.
 
-Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MODULE_CATALOG`, `equations.source.json`, `vite.config.ts` `PORTED_MODULES`, `scripts/verify-budgets.mjs` `ALL_SLUGS`, `scripts/prerender-routes.mjs`, and tests.
+Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MODULE_CATALOG`, `equations.source.json`, `vite.config.ts` `PORTED_MODULES`, `scripts/verify-budgets.mjs` `ALL_SLUGS`, `scripts/prerender-routes.mjs`, and tests (`tests/phase5.test.ts` *3D Scale Atlas Home Layout* covers ruler order and overlap).
 
 ## Invariants (hard rules — distilled from real bugs)
 
@@ -71,6 +74,9 @@ Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MOD
 **Shell & UX**
 - Pointer and touch share one bounded state machine; clamp pitch on both.
 - Respect `prefers-reduced-motion`; keep `viewport-fit=cover` safe areas.
+- `?freeze` (src/shell/freezeMode.ts) must stay deterministic: seeded `Math.random`, paused renderer, no cursor, no transitions. Never let the first paint wait on a view transition or a rendered frame.
+- The pre-SPA `modules/*.html` and `components/` are retired (last present at tag `v2.0.0-rc1`); `run.mjs verify` fails if they reappear.
+- Ruler reference labels come from `src/ontology/scaleReferences.ts` (spec in `docs/specs/scale-references.md`); edit that data only through the spec workflow.
 - Home atlas: spheres are DOM nodes positioned from `Page1MotionSystem.step()`; the ruler/probe overlay comes from `getGuides()`. Scale-bound modules sit on the ruler by `scaleOrder`; labels that don't start with `10` are scale-free and orbit above.
 
 **Build & security**

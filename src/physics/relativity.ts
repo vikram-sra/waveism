@@ -67,3 +67,80 @@ export function hawkingTemperatureK(massSolar: number): number {
 export function shadowDiameterRs(): number {
     return 3 * Math.sqrt(3);
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Leading-order circular inspiral (Peters 1964), scene units G = c = M = 1 (M = m₁ + m₂).
+ * Valid only well outside merger; the Resonance scene stops at r = 6.
+ * ---------------------------------------------------------------------------------------- */
+
+/** Symmetric mass ratio η = m₁m₂/M² = q/(1+q)² for q = m₂/m₁. */
+export function etaFromQ(q: number): number {
+    const x = Number.isFinite(q) && q > 0 ? q : 1;
+    return x / ((1 + x) * (1 + x));
+}
+
+/** Peters circular-orbit separation decay dr/dt = −(64/5) η / r³ (units of M). */
+export function petersCircularDrDtM(rM: number, eta: number): number {
+    const r = Math.max(1e-6, rM);
+    return ((-64 / 5) * eta) / (r * r * r);
+}
+
+/** Separation r(t) = (r₀⁴ − (256/5) η t)^{1/4}; returns 0 at or after coalescence. */
+export function inspiralSeparationM(r0: number, eta: number, tM: number): number {
+    const r4 = r0 * r0 * r0 * r0 - (256 / 5) * eta * Math.max(0, tM);
+    return r4 > 0 ? Math.sqrt(Math.sqrt(r4)) : 0;
+}
+
+/** Accumulated orbital phase φ(r) − φ₀ = (r₀^{5/2} − r^{5/2}) / (32η) from r₀ down to r. */
+export function inspiralPhase(r0: number, rM: number, eta: number): number {
+    return (Math.pow(r0, 2.5) - Math.pow(Math.max(0, rM), 2.5)) / (32 * eta);
+}
+
+/** Time to coalescence τ = 5r⁴ / (256η) (units of GM/c³). */
+export function inspiralTimeToCoalescenceM(rM: number, eta: number): number {
+    return (5 * rM * rM * rM * rM) / (256 * eta);
+}
+
+/** Kepler orbital angular frequency ω = r^{−3/2} (units of c³/GM). */
+export function keplerOmegaM(rM: number): number {
+    return Math.pow(Math.max(1e-6, rM), -1.5);
+}
+
+/**
+ * Retarded orbital state seen at distance R at scene time t (since the inspiral started at r₀):
+ * t_ret = t − R / v. Before the start (t_ret < 0) the binary is held at r₀ with constant ω₀.
+ * Writes [r_ret, φ_ret − φ₀] into `out`. `waveSpeed` = 1 is light speed; the scene uses 1/4
+ * (wavelength squeezed 4×). Mirrors the Resonance vertex shader exactly.
+ */
+export function gwRetardedState(R: number, tM: number, r0: number, eta: number, waveSpeed: number, out: Float64Array): void {
+    const tr = tM - R / waveSpeed;
+    if (tr < 0) {
+        out[0] = r0;
+        out[1] = keplerOmegaM(r0) * tr;
+        return;
+    }
+    const r = Math.max(1e-6, inspiralSeparationM(r0, eta, tr));
+    out[0] = r;
+    out[1] = inspiralPhase(r0, r, eta);
+}
+
+const gwScratch = new Float64Array(2);
+
+/**
+ * In-plane plus strain h₊ = (2η / (max(R, R_min) r_ret)) cos 2(φ_ret − θ), with outgoing phase.
+ * `phaseOffset` is the scene's φ₀. Same formula as the shader, before visual exaggeration.
+ */
+export function gwStrainPlus(
+    theta: number,
+    R: number,
+    tM: number,
+    r0: number,
+    eta: number,
+    waveSpeed: number,
+    rMin: number,
+    phaseOffset = 0,
+): number {
+    gwRetardedState(R, tM, r0, eta, waveSpeed, gwScratch);
+    const amp = (2 * eta) / (Math.max(R, rMin) * gwScratch[0]);
+    return amp * Math.cos(2 * (phaseOffset + gwScratch[1] - theta));
+}

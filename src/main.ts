@@ -6,12 +6,13 @@ import { RendererSingleton } from './engine/RendererSingleton';
 import { getModuleById } from './ontology/catalog';
 import { WaveManifoldScene } from './scenes/home/WaveManifoldScene';
 import { SCENE_REGISTRY } from './scenes/registry';
-import { FibonacciCursor } from './shell/FibonacciCursor';
+import type { FibonacciCursor } from './shell/FibonacciCursor';
+import { FREEZE_MODE, installDeterministicRandom } from './shell/freezeMode';
 import { ModuleShell } from './shell/ModuleShell';
 import { ScaleAtlasHome } from './shell/ScaleAtlasHome';
 import './shell/shell.css';
 
-function withViewTransition(updateDom: () => void, focusTargetId?: string): void {
+function withViewTransition(updateDom: () => void, focusTargetId?: string, animate = true): void {
     const doc = document as Document & {
         startViewTransition?: (cb: () => void) => {
             ready: Promise<void>;
@@ -19,8 +20,10 @@ function withViewTransition(updateDom: () => void, focusTargetId?: string): void
             finished: Promise<void>;
         };
     };
-    // View transitions abort (and reject) when the document is hidden, so skip them there
-    if (!doc.startViewTransition || document.hidden) {
+    // Skip the transition when there is nothing on screen to morph from (first paint), when the
+    // document is hidden (transitions abort), or in freeze mode. A transition defers the DOM update
+    // until the next rendered frame, so the first paint must never depend on one.
+    if (!animate || !doc.startViewTransition || document.hidden || FREEZE_MODE) {
         updateDom();
         if (focusTargetId) document.getElementById(focusTargetId)?.focus();
         return;
@@ -48,16 +51,42 @@ function bootstrap(): void {
     const shellRoot = document.getElementById('app-shell');
     if (!(canvas instanceof HTMLCanvasElement) || !shellRoot) return;
 
+    if (FREEZE_MODE) {
+        installDeterministicRandom();
+        document.documentElement.dataset.freeze = '';
+    }
     const renderer = new RendererSingleton(canvas);
+    if (FREEZE_MODE) renderer.setPaused(true);
     const audio = new WaveAudioEngine();
-    const cursor = new FibonacciCursor(() => !audio.isEnabled());
-    cursor.mount();
+    // The silence spiral cursor is decorative: load it after first paint so it stays out of the entry chunk
+    let cursor: FibonacciCursor | null = null;
+    let onHome = false;
+    const setHomeRoute = (isHome: boolean) => {
+        onHome = isHome;
+        cursor?.setHomeRoute(isHome);
+    };
+    const loadCursor = () => {
+        void import('./shell/FibonacciCursor').then(({ FibonacciCursor }) => {
+            cursor = new FibonacciCursor(() => !audio.isEnabled());
+            cursor.mount();
+            cursor.setHomeRoute(onHome);
+        }).catch(() => {
+            // Decorative only: without it the home atlas simply never runs the silence spiral
+        });
+    };
+    if (FREEZE_MODE) {
+        // No silence spiral in freeze mode: it would dolly the atlas away mid-snapshot
+    } else if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(loadCursor, { timeout: 1500 });
+    } else {
+        setTimeout(loadCursor, 300);
+    }
     let activeUi: { dispose(): void } | null = null;
     let routeToken = 0;
 
     const mountHome = (pushHistory = false) => {
         const token = ++routeToken;
-        cursor.setHomeRoute(true);
+        setHomeRoute(true);
         if (pushHistory) {
             window.history.pushState({ route: 'home' }, '', '/');
         }
@@ -85,23 +114,25 @@ function bootstrap(): void {
                         void mountModule(moduleId, true);
                     },
                 },
-                cursor,
+                () => cursor,
             );
             home.mount();
             activeUi = home;
-        }, 'home-heading');
+        }, 'home-heading', activeUi !== null);
     };
 
     const mountModule = async (moduleId: string, pushHistory = true) => {
         const entry = SCENE_REGISTRY[moduleId];
         const meta = getModuleById(moduleId);
         if (!entry || !meta) {
-            window.location.href = meta ? `/${meta.legacyHref}` : '/';
+            // Unknown module: show Home without leaving a dead entry in history
+            window.history.replaceState({ route: 'home' }, '', '/');
+            mountHome(false);
             return;
         }
 
         const token = ++routeToken;
-        cursor.setHomeRoute(false);
+        setHomeRoute(false);
         if (pushHistory) {
             window.history.pushState({ route: 'module', moduleId }, '', `/modules/${moduleId}`);
         }
@@ -138,7 +169,7 @@ function bootstrap(): void {
             );
             shell.mount();
             activeUi = shell;
-        }, 'module-heading');
+        }, 'module-heading', activeUi !== null);
     };
 
     window.addEventListener('popstate', () => {
@@ -178,7 +209,27 @@ function bootstrap(): void {
                 }
             });
         } else {
-            registerSW({ immediate: true });
+            registerSW({
+                immediate: true,
+                // Browsers only look for a new service worker on navigation, and installed phone
+                // apps are usually resumed from the background without one. Check whenever the
+                // app comes back to the foreground, and hourly while it stays open; autoUpdate
+                // mode then activates the new worker and reloads the page.
+                onRegisteredSW(_url, registration) {
+                    if (!registration) return;
+                    const check = () => {
+                        if (!navigator.onLine) return;
+                        void registration.update().catch(() => {});
+                    };
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.visibilityState === 'visible') check();
+                    });
+                    window.addEventListener('pageshow', (e) => {
+                        if (e.persisted) check();
+                    });
+                    setInterval(check, 60 * 60 * 1000);
+                },
+            });
         }
     }
 }

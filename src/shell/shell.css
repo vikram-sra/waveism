@@ -249,15 +249,18 @@ body {
 }
 
 .wave-field-stage {
+    /* No `contain: layout` here: it would make this box (48 px below the top bar) the containing
+       block of the position:fixed sphere nodes, shifting every node away from where the layout
+       model and the ruler overlay (both in viewport coordinates) put it */
     position: relative;
     flex: 1;
     min-height: 0;
     pointer-events: none;
-    overflow: hidden;
-    contain: layout style;
 }
 
 .wave-node {
+    /* Laid out --atlas-k× larger and scaled down per frame (see SPHERE_SUPERSAMPLE) */
+    --k: var(--atlas-k, 1);
     position: fixed;
     left: 0;
     top: 0;
@@ -265,111 +268,98 @@ body {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
-    padding: 4px;
+    gap: calc(7px * var(--k));
+    padding: calc(4px * var(--k));
     background: transparent;
     border: none;
     color: var(--text-primary);
+    font-size: calc(16px * var(--k));
     text-decoration: none;
     white-space: nowrap;
     backface-visibility: hidden;
     will-change: transform, opacity;
+    /* Transforms anchor the sphere centre (not the node box) at the projected point */
+    transform-origin: 0 0;
 }
 
+/* The glass body, icon and highlight are drawn in the canvas; CSS adds only the outer glow */
 .sphere-orb {
     position: relative;
     display: block;
     border-radius: 50%;
-    overflow: hidden;
-    background: radial-gradient(
-        circle at 32% 28%,
-        rgba(255, 255, 255, 0.14) 0%,
-        color-mix(in srgb, var(--card-accent, var(--accent)) 14%, rgba(6, 14, 28, 0.78)) 42%,
-        rgba(2, 5, 12, 0.94) 100%
-    );
-    border: 1px solid color-mix(in srgb, var(--card-accent, var(--accent)) 45%, rgba(255, 255, 255, 0.16));
     box-shadow:
-        inset 3px 4px 10px rgba(255, 255, 255, 0.16),
-        inset -6px -8px 16px rgba(0, 0, 0, 0.75),
-        0 0 18px color-mix(in srgb, var(--card-accent, var(--accent)) 22%, transparent),
-        0 10px 26px rgba(0, 0, 0, 0.6);
-    transition: border-color 240ms ease, box-shadow 240ms ease;
-}
-
-.sphere-orb::after {
-    content: '';
-    position: absolute;
-    top: 10%;
-    left: 16%;
-    width: 34%;
-    height: 20%;
-    border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 75%);
-    transform: rotate(-24deg);
-    pointer-events: none;
+        0 0 calc(22px * var(--k)) color-mix(in srgb, var(--card-accent, var(--accent)) 26%, transparent),
+        0 calc(12px * var(--k)) calc(28px * var(--k)) rgba(0, 0, 0, 0.55);
+    transition: box-shadow 240ms ease;
 }
 
 .sphere-orb-canvas {
     width: 100%;
     height: 100%;
     display: block;
-}
-
-.tier-ring-open_question .sphere-orb {
-    border-style: dashed;
+    border-radius: 50%;
 }
 
 .tier-ring-waveism_metaphor .sphere-orb {
     box-shadow:
-        inset 3px 4px 10px rgba(255, 255, 255, 0.16),
-        inset -6px -8px 16px rgba(0, 0, 0, 0.75),
-        0 0 0 2px rgba(232, 121, 249, 0.22),
-        0 0 20px rgba(232, 121, 249, 0.28);
+        0 0 0 calc(2px * var(--k)) rgba(232, 121, 249, 0.28),
+        0 0 calc(24px * var(--k)) rgba(232, 121, 249, 0.3),
+        0 calc(12px * var(--k)) calc(28px * var(--k)) rgba(0, 0, 0, 0.55);
 }
 
 .wave-node.nav-locked .sphere-orb {
-    border-color: var(--card-accent, var(--accent));
     box-shadow:
-        inset 3px 4px 12px rgba(255, 255, 255, 0.22),
-        inset -6px -8px 16px rgba(0, 0, 0, 0.75),
-        0 0 26px color-mix(in srgb, var(--card-accent, var(--accent)) 45%, transparent);
+        0 0 calc(30px * var(--k)) color-mix(in srgb, var(--card-accent, var(--accent)) 48%, transparent),
+        0 calc(12px * var(--k)) calc(28px * var(--k)) rgba(0, 0, 0, 0.55);
 }
 
 .wave-node:hover .sphere-orb,
 .wave-node:focus-visible .sphere-orb {
-    border-color: #ffffff;
     box-shadow:
-        inset 3px 4px 14px rgba(255, 255, 255, 0.28),
-        inset -6px -8px 16px rgba(0, 0, 0, 0.75),
-        0 0 34px color-mix(in srgb, var(--card-accent, var(--accent)) 62%, transparent);
+        0 0 0 calc(1.5px * var(--k)) rgba(255, 255, 255, 0.85),
+        0 0 calc(38px * var(--k)) color-mix(in srgb, var(--card-accent, var(--accent)) 62%, transparent),
+        0 calc(12px * var(--k)) calc(28px * var(--k)) rgba(0, 0, 0, 0.55);
+}
+
+.wave-node:focus-visible {
+    /* The node is drawn at --k× and scaled down, so scale the ring up to stay ~2 px on screen */
+    outline-width: calc(2px * var(--k));
+    outline-offset: calc(2px * var(--k));
 }
 
 .wave-node-body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1px;
+    gap: calc(1px * var(--k));
     text-align: center;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    text-shadow: 0 calc(2px * var(--k)) calc(8px * var(--k)) rgba(0, 0, 0, 0.9);
 }
 
 .wave-node-title {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: 0.68em;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.12em;
     line-height: 1.15;
-    color: rgba(241, 245, 249, 0.92);
+    color: rgba(241, 245, 249, 0.94);
+}
+
+.wave-node-scale sup {
+    font-size: 0.74em;
+    line-height: 0;
+    vertical-align: 0.42em;
+    letter-spacing: 0.02em;
 }
 
 .wave-node-scale {
     font-family: var(--font-mono);
-    font-size: 0.56rem;
+    font-size: 0.56em;
     letter-spacing: 0.05em;
     line-height: 1.1;
     color: var(--card-accent, var(--accent));
-    opacity: 0.85;
+    opacity: 0.9;
 }
 
 .wave-whisper {
@@ -411,6 +401,14 @@ body {
 .wave-whisper-sub {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.wave-whisper-tap {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    white-space: nowrap;
 }
 
 .wave-whisper-eq {
@@ -530,6 +528,19 @@ body {
     fill: rgba(3, 8, 18, 0.9);
     stroke: #00ddff;
     stroke-width: 1.4;
+}
+
+.atlas-probe-ref {
+    fill: rgba(203, 213, 225, 0.82);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    paint-order: stroke;
+    stroke: rgba(3, 8, 18, 0.9);
+    stroke-width: 4px;
+}
+
+.atlas-probe-ref.is-open-question {
+    fill: var(--tier-open);
 }
 
 .atlas-probe-label {
@@ -1119,6 +1130,15 @@ body {
     display: none;
 }
 
+/* ============ FREEZE MODE (visual regression snapshots) ============ */
+[data-freeze] *,
+[data-freeze] *::before,
+[data-freeze] *::after {
+    transition: none !important;
+    animation: none !important;
+    caret-color: transparent !important;
+}
+
 /* ============ REDUCED MOTION ============ */
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),
@@ -1138,18 +1158,28 @@ body {
 }
 
 /* ============ RESPONSIVE MOBILE BREAKPOINTS ============ */
+@media (max-width: 640px) and (max-height: 719px) {
+    .wave-node-title {
+        font-size: 0.52em !important;
+    }
+
+    .wave-node-scale {
+        font-size: 0.46em !important;
+    }
+}
+
 @media (max-width: 640px) {
     .wave-node {
-        gap: 4px;
+        gap: calc(4px * var(--k));
     }
 
     .wave-node-title {
-        font-size: 0.58rem;
+        font-size: 0.58em;
         letter-spacing: 0.08em;
     }
 
     .wave-node-scale {
-        font-size: 0.5rem;
+        font-size: 0.5em;
     }
 
     .wave-whisper-eq {

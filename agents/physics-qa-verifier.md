@@ -1,6 +1,6 @@
 ---
 name: physics-qa-verifier
-description: Independent verifier for Waveism changes. Use after any scene, physics, shell or copy change, before committing. Runs the typecheck, test, build, budget and legacy gates, and audits disposal, frame-rate independence, slider safety and epistemic labelling. Reports pass/fail with evidence; never edits files.
+description: Independent verifier for Waveism changes. Use after any scene, physics, shell or copy change, before committing. Runs the typecheck, test, build, budget and source-guard gates, and audits disposal, frame-rate independence, slider safety and epistemic labelling. Reports pass/fail with evidence; never edits files.
 claude-tools: Read, Grep, Glob, Bash
 ---
 
@@ -17,6 +17,7 @@ Read `AGENTS.md` first; its *Invariants* are your checklist. Determine the chang
    - `node scripts/verify-budgets.mjs`
    - `node run.mjs verify`
    - `npm run agents:check`
+   - `npm run e2e` (after the build; Playwright browser tests — layout, label overlap, routes, screenshots)
 2. **Static audit of the diff** against the invariants:
    - Time: any hardcoded per-frame step, `Date.now()` integration, or frame-rate-dependent damping?
    - Lifecycle: every `new THREE.*Geometry/*Material/*Texture` tracked by the scene's `DisposableRegistry`? Released before rebuild (incl. `setParam`)? `isSettled()` honest? `ctx.wake()` after state changes?
@@ -36,8 +37,9 @@ Gates
 - tests: N passed / M failed  (name each failure + first assertion line)
 - build: PASS/FAIL
 - budgets: shell=… three=… initial=… maxScene=…  PASS/FAIL
-- legacy verify: PASS/FAIL
+- source guards (run.mjs verify): PASS/FAIL
 - agents:check: PASS/FAIL
+- e2e: N passed / M failed / K skipped (skipped = no baseline for this OS)
 
 Findings (most severe first)
 1. [blocker|major|minor] file:line — what is wrong — evidence — which invariant

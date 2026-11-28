@@ -121,6 +121,11 @@ describe('Phase 4 Hamiltonian Ontology DAG Kernel', () => {
         }
         expect(visited).toBe(ONTOLOGY_NODES.length);
 
+        // wave_theory spec T8: the vacuum is the field's ground state (QFT → Vacuum, both layer 1)
+        expect(ONTOLOGY_EDGES.some((e) => e.source === 'QUANTUM_FIELD' && e.target === 'QUANTUM_VACUUM')).toBe(true);
+        expect(ONTOLOGY_EDGES.some((e) => e.source === 'QUANTUM_VACUUM')).toBe(false);
+        expect(ONTOLOGY_NODES.filter((n) => n.layer === 0).map((n) => n.id)).toEqual(['SPACETIME']);
+
         const dag = new HamiltonianDagSystem();
         for (let i = 0; i < 200; i++) {
             dag.step(0.01, 1.0, 0.0);
@@ -194,7 +199,7 @@ describe('Phase 4 Wormhole, Relativity & Cosmology Kernels', () => {
     });
 });
 
-describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () => {
+describe('Phase 4 Full Catalog, 12-Module Registry & 47-Mode MathML Audit', () => {
     const ALL_MODE_TABLES: Record<string, ModeSpec[]> = {
         uncertainty: UNCERTAINTY_MODES,
         quantum: QUANTUM_MODES,
@@ -210,12 +215,11 @@ describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () =
         cosmic: COSMIC_MODES,
     };
 
-    it('marks all 12 catalog entries ported, registered in SCENE_REGISTRY, and backed by compiled MathML across all 46 modes', async () => {
+    it('registers all 12 catalog entries in SCENE_REGISTRY, and backed by compiled MathML across all 47 modes', async () => {
         expect(MODULE_CATALOG.length).toBe(12);
         let totalModes = 0;
 
         for (const mod of MODULE_CATALOG) {
-            expect(mod.ported).toBe(true);
             expect(SCENE_REGISTRY[mod.id]).toBeDefined();
             expect(getEquationMathML(mod.id)).toContain('<math');
 
@@ -238,6 +242,6 @@ describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () =
             loaded.dispose();
         }
 
-        expect(totalModes).toBe(46);
+        expect(totalModes).toBe(47);
     });
 });

@@ -28,7 +28,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Resonance | Waveism',
             description:
-                '3D Chladni nodal eigenstates, Peters–Mathews binary gravitational inspiral waves, de Broglie–Bohm pilot ripples, and Kuramoto coupled neural oscillators.',
+                '3D Chladni nodal eigenstates, Peters–Mathews binary gravitational inspiral waves, de Broglie–Bohm pilot ripples, and Kuramoto phase synchrony.',
         },
     ],
     [
@@ -36,7 +36,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Epistemic Topology | Waveism',
             description:
-                'Force-directed 3D Hamiltonian causal physics DAG distinguishing textbook QFT and Bohmian mechanics from Waveism interpretive bridges.',
+                'Force-directed 3D concept graph with per-link tiers, a Klein–Gordon mode sum, and de Broglie–Bohm two-slit trajectories.',
         },
     ],
     [
@@ -60,7 +60,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Fabric | Waveism',
             description:
-                'Relativity of simultaneity tilted hyperplanes, comoving FRW metric grid expansion, and stochastic Fickian thermal diffusion.',
+                'Relativity of simultaneity tilted hyperplanes, comoving FRW metric grid expansion, stochastic Fickian thermal diffusion, and the relativistic mass shell E² = (pc)² + (m₀c²)².',
         },
     ],
     [
@@ -100,7 +100,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Cosmic Web | Waveism',
             description:
-                "Zel'dovich large-scale cosmic filaments, baryon acoustic oscillation correlation shells, and relativistic dispersion E² = (pc)² + (m₀c²)².",
+                "Large-scale cosmic web of walls, filaments and voids, Zel'dovich pancakes, and the baryon acoustic oscillation sound horizon r_d ≈ 147 Mpc.",
         },
     ],
 ]);
@@ -192,9 +192,7 @@ function emitCrawlMetadata() {
 
     const urls = [
         `${BASE_URL}/`,
-        ...ALL_MODULE_SLUGS.map((slug) =>
-            PORTED_MODULES.has(slug) ? `${BASE_URL}/modules/${slug}` : `${BASE_URL}/modules/${slug}.html`,
-        ),
+        ...ALL_MODULE_SLUGS.map((slug) => `${BASE_URL}/modules/${slug}`),
     ];
     const today = new Date().toISOString().slice(0, 10);
     const sitemap = [
@@ -214,5 +212,5 @@ emitPortedSpaShells();
 verifyPortedSpaShells();
 emitCrawlMetadata();
 console.log(
-    `Prerender/SEO check complete: ${PORTED_MODULES.size} ported SPA shells + ${ALL_MODULE_SLUGS.length + 1} sitemap URLs`,
+    `Prerender/SEO check complete: ${PORTED_MODULES.size} module SPA shells + ${ALL_MODULE_SLUGS.length + 1} sitemap URLs`,
 );

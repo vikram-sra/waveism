@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst } from 'workbox-strategies';
 
@@ -11,6 +11,24 @@ declare let self: ServiceWorkerGlobalScope;
 self.addEventListener('install', () => {
     void self.skipWaiting();
 });
+
+// HTML navigations: always try the network first, so an installed app (e.g. a phone home-screen
+// bookmark) picks up a new deploy on its next launch. This route must be registered BEFORE
+// precacheAndRoute: Workbox matches routes in registration order, and the precache route would
+// otherwise serve the index.html captured when this service worker was installed.
+registerRoute(
+    ({ request, url }) => request.mode === 'navigate' || url.pathname.endsWith('.html'),
+    new NetworkFirst({
+        cacheName: 'waveism-pages-v3',
+        networkTimeoutSeconds: 4,
+        plugins: [
+            new CacheableResponsePlugin({ statuses: [0, 200] }),
+            new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 14 * 24 * 60 * 60 }),
+            // Offline with nothing cached for this URL: fall back to the precached app shell
+            { handlerDidError: async () => (await matchPrecache('/index.html')) ?? (await matchPrecache('index.html')) },
+        ],
+    }),
+);
 
 // Precache Vite App Shell, bundled Three.js, self-hosted fonts & icons
 cleanupOutdatedCaches();
@@ -31,18 +49,6 @@ self.addEventListener('activate', (event) => {
             .then(() => self.clients.claim()),
     );
 });
-
-// HTML Navigations: NetworkFirst + offline fallback
-registerRoute(
-    ({ request, url }) => request.mode === 'navigate' || url.pathname.endsWith('.html'),
-    new NetworkFirst({
-        cacheName: 'waveism-pages-v3',
-        plugins: [
-            new CacheableResponsePlugin({ statuses: [0, 200] }),
-            new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 14 * 24 * 60 * 60 }),
-        ],
-    }),
-);
 
 // Content-hashed bundles & self-hosted fonts: CacheFirst
 registerRoute(

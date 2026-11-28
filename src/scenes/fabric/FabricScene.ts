@@ -2,8 +2,46 @@ import * as THREE from 'three';
 import { DisposableRegistry } from '../../engine/DisposableRegistry';
 import type { SceneModule, SceneMountContext } from '../../engine/types';
 import type { ModeSpec, TelemetryItem } from '../../ontology/types';
-import { lorentzGamma } from '../../physics/cosmology';
+import { lorentzGamma, massShellEnergy } from '../../physics/cosmology';
 import { FABRIC_MODES } from './fabric.modes';
+
+/** One shared world-units-per-GeV scale for p and E, so the null cone E = pc sits at 45°. */
+const EMC2_SCALE = 1.5;
+const EMC2_BASE_Y = -5;
+const EMC2_RADIUS = 9; // p_max = 6 GeV/c
+
+const EMC2_VERT = /* glsl */ `
+    uniform float uMass;
+    varying float vE;
+    void main() {
+        vec3 pos = position;
+        float p = length(pos.xz) / ${EMC2_SCALE.toFixed(2)};
+        float E = sqrt(p * p + uMass * uMass);
+        pos.y = E * ${EMC2_SCALE.toFixed(2)} + ${EMC2_BASE_Y.toFixed(2)};
+        vE = E;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    }
+`;
+
+/** Mass shell: iso-energy contours every 1 GeV, analytic fwidth anti-aliasing. */
+const EMC2_SHELL_FRAG = /* glsl */ `
+    varying float vE;
+    void main() {
+        float iso = 1.0 - smoothstep(0.0, 1.35, abs(fract(vE - 0.5) - 0.5) / max(fwidth(vE), 1e-4));
+        vec3 col = mix(vec3(0.08, 0.12, 0.25), vec3(0.22, 0.85, 0.98), clamp(vE / 8.0, 0.0, 1.0));
+        col += vec3(0.4) * iso;
+        gl_FragColor = vec4(col, 0.9);
+    }
+`;
+
+/** Faint m₀ = 0 reference cone E = pc. */
+const EMC2_CONE_FRAG = /* glsl */ `
+    varying float vE;
+    void main() {
+        float iso = 1.0 - smoothstep(0.0, 1.35, abs(fract(vE - 0.5) - 0.5) / max(fwidth(vE), 1e-4));
+        gl_FragColor = vec4(vec3(0.98, 0.8, 0.08), 0.08 + 0.22 * iso);
+    }
+`;
 
 export class FabricScene implements SceneModule {
     readonly id = 'fabric';
@@ -15,6 +53,8 @@ export class FabricScene implements SceneModule {
     private beta = 0.45;
     private scaleA = 2.0;
     private diffusivity = 0.4;
+    private restMass = 2.0;
+    private readonly emc2Uniforms = { uMass: { value: 2.0 } };
     private timeScale = 1.0;
 
     private nowSlice: THREE.Mesh | null = null;
@@ -77,6 +117,12 @@ export class FabricScene implements SceneModule {
                 { label: 'Bound R', value: 'Const' },
             ];
         }
+        if (this.modeId === 'emc2') {
+            return [
+                { label: 'm₀', value: `${this.restMass.toFixed(1)} GeV/c²` },
+                { label: 'E(p=0)', value: `${massShellEnergy(0, this.restMass).toFixed(1)} GeV` },
+            ];
+        }
         return [
             { label: '√⟨r²⟩', value: this.rmsR.toFixed(2) },
             { label: 'D', value: `${(this.diffusivity * 100).toFixed(0)}%` },
@@ -87,6 +133,10 @@ export class FabricScene implements SceneModule {
         if (this.modeId === 'simultaneity') this.beta = Math.max(-0.9, Math.min(0.9, val));
         else if (this.modeId === 'expansion') this.scaleA = Math.max(1.0, Math.min(4.5, val));
         else if (this.modeId === 'diffusion') this.diffusivity = Math.max(0, Math.min(1, val / 100));
+        else if (this.modeId === 'emc2') {
+            this.restMass = Math.max(0, Math.min(5, Number.isNaN(val) ? 2 : val));
+            this.emc2Uniforms.uMass.value = this.restMass;
+        }
     }
 
     private clear(): void {
@@ -163,6 +213,30 @@ export class FabricScene implements SceneModule {
             );
             g.add(this.diffPts);
             this.rmsR = 0.2;
+        } else if (this.modeId === 'emc2') {
+            // Mass shell E = √(p² + m₀²) over the (p_x, p_y) momentum plane, plus the m₀ = 0 cone.
+            const shell = new THREE.Mesh(
+                new THREE.RingGeometry(0, EMC2_RADIUS, 128, 64).rotateX(-Math.PI / 2),
+                new THREE.ShaderMaterial({
+                    uniforms: this.emc2Uniforms,
+                    transparent: true,
+                    side: THREE.DoubleSide,
+                    vertexShader: EMC2_VERT,
+                    fragmentShader: EMC2_SHELL_FRAG,
+                }),
+            );
+            const cone = new THREE.Mesh(
+                new THREE.RingGeometry(0, EMC2_RADIUS, 64, 8).rotateX(-Math.PI / 2),
+                new THREE.ShaderMaterial({
+                    uniforms: { uMass: { value: 0 } },
+                    transparent: true,
+                    depthWrite: false,
+                    side: THREE.DoubleSide,
+                    vertexShader: EMC2_VERT,
+                    fragmentShader: EMC2_CONE_FRAG,
+                }),
+            );
+            g.add(cone, shell);
         }
 
         this.registry.trackGroup(g);
@@ -207,7 +281,7 @@ export class FabricScene implements SceneModule {
     }
 
     isSettled(): boolean {
-        return this.modeId === 'expansion';
+        return this.modeId === 'expansion' || this.modeId === 'emc2';
     }
 
     dispose(): void {

@@ -55,4 +55,6 @@ lerna-debug.log*
 !.claude/agents/
 node_modules/
 dist/
+test-results/
+playwright-report/
 .vite/
