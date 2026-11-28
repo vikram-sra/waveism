@@ -6,7 +6,7 @@ import { RendererSingleton } from './engine/RendererSingleton';
 import { getModuleById } from './ontology/catalog';
 import { WaveManifoldScene } from './scenes/home/WaveManifoldScene';
 import { SCENE_REGISTRY } from './scenes/registry';
-import { FibonacciCursor } from './shell/FibonacciCursor';
+import type { FibonacciCursor } from './shell/FibonacciCursor';
 import { ModuleShell } from './shell/ModuleShell';
 import { ScaleAtlasHome } from './shell/ScaleAtlasHome';
 import './shell/shell.css';
@@ -50,14 +50,28 @@ function bootstrap(): void {
 
     const renderer = new RendererSingleton(canvas);
     const audio = new WaveAudioEngine();
-    const cursor = new FibonacciCursor(() => !audio.isEnabled());
-    cursor.mount();
+    // The silence spiral cursor is decorative: load it after first paint so it stays out of the entry chunk
+    let cursor: FibonacciCursor | null = null;
+    let onHome = false;
+    const setHomeRoute = (isHome: boolean) => {
+        onHome = isHome;
+        cursor?.setHomeRoute(isHome);
+    };
+    const loadCursor = () => {
+        void import('./shell/FibonacciCursor').then(({ FibonacciCursor }) => {
+            cursor = new FibonacciCursor(() => !audio.isEnabled());
+            cursor.mount();
+            cursor.setHomeRoute(onHome);
+        });
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadCursor, { timeout: 1500 });
+    else setTimeout(loadCursor, 300);
     let activeUi: { dispose(): void } | null = null;
     let routeToken = 0;
 
     const mountHome = (pushHistory = false) => {
         const token = ++routeToken;
-        cursor.setHomeRoute(true);
+        setHomeRoute(true);
         if (pushHistory) {
             window.history.pushState({ route: 'home' }, '', '/');
         }
@@ -85,7 +99,7 @@ function bootstrap(): void {
                         void mountModule(moduleId, true);
                     },
                 },
-                cursor,
+                () => cursor,
             );
             home.mount();
             activeUi = home;
@@ -103,7 +117,7 @@ function bootstrap(): void {
         }
 
         const token = ++routeToken;
-        cursor.setHomeRoute(false);
+        setHomeRoute(false);
         if (pushHistory) {
             window.history.pushState({ route: 'module', moduleId }, '', `/modules/${moduleId}`);
         }

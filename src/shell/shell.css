@@ -413,6 +413,14 @@ body {
     text-overflow: ellipsis;
 }
 
+.wave-whisper-tap {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
 .wave-whisper-eq {
     font-size: 0.85rem;
     color: var(--text-primary);
