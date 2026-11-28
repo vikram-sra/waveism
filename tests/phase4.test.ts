@@ -121,6 +121,11 @@ describe('Phase 4 Hamiltonian Ontology DAG Kernel', () => {
         }
         expect(visited).toBe(ONTOLOGY_NODES.length);
 
+        // wave_theory spec T8: the vacuum is the field's ground state (QFT → Vacuum, both layer 1)
+        expect(ONTOLOGY_EDGES.some((e) => e.source === 'QUANTUM_FIELD' && e.target === 'QUANTUM_VACUUM')).toBe(true);
+        expect(ONTOLOGY_EDGES.some((e) => e.source === 'QUANTUM_VACUUM')).toBe(false);
+        expect(ONTOLOGY_NODES.filter((n) => n.layer === 0).map((n) => n.id)).toEqual(['SPACETIME']);
+
         const dag = new HamiltonianDagSystem();
         for (let i = 0; i < 200; i++) {
             dag.step(0.01, 1.0, 0.0);

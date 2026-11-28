@@ -36,7 +36,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Epistemic Topology | Waveism',
             description:
-                'Force-directed 3D Hamiltonian causal physics DAG distinguishing textbook QFT and Bohmian mechanics from Waveism interpretive bridges.',
+                'Force-directed 3D concept graph with per-link tiers, a Klein–Gordon mode sum, and de Broglie–Bohm two-slit trajectories.',
         },
     ],
     [
