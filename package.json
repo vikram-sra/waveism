@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "npm run typecheck && npm test && npm run build && node scripts/verify-budgets.mjs && node run.mjs verify"
+    "verify": "npm run typecheck && npm test && npm run build && node scripts/verify-budgets.mjs && node run.mjs verify && npm run agents:check",
+    "agents:sync": "node scripts/sync-agents.mjs",
+    "agents:check": "node scripts/sync-agents.mjs --check"
   },
   "dependencies": {
     "three": "^0.172.0"

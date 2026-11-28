@@ -50,8 +50,9 @@ lerna-debug.log*
 # AI Brain
 .gemini/
 
-# Local AI & Build Artifacts
-.claude/
+# Local AI & Build Artifacts (shared Claude Code subagents are tracked)
+.claude/*
+!.claude/agents/
 node_modules/
 dist/
 .vite/
