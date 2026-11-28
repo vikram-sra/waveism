@@ -6,6 +6,7 @@ import type { WaveManifoldScene } from '../scenes/home/WaveManifoldScene';
 import type { FibonacciCursor } from './FibonacciCursor';
 import { nearestScaleReference, type ScaleReference } from '../ontology/scaleReferences';
 import { Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
+import { FREEZE_MODE } from './freezeMode';
 import { drawSphereTotem } from './sphereTotems';
 
 export interface HomeShellHandlers {
@@ -215,7 +216,7 @@ export class ScaleAtlasHome {
             <div class="wave-whisper" id="wave-whisper" aria-live="polite"></div>
         `;
 
-        const heroTimer = window.setTimeout(() => {
+        const heroTimer = FREEZE_MODE ? 0 : window.setTimeout(() => {
             this.root.querySelector('#home-hero')?.classList.add('retired');
         }, HERO_VISIBLE_MS);
         this.cleanups.push(() => window.clearTimeout(heroTimer));
@@ -612,8 +613,10 @@ export class ScaleAtlasHome {
                 y = end.p.y - 2;
                 anchor = end.side > 0 ? 'end' : 'start';
             } else {
-                x = end.isStart ? end.p.x - 14 : end.p.x + 14;
-                y = end.side > 0 ? end.p.y + 22 : end.p.y - 18;
+                // Beyond the ruler's end, level with it: clear of the end sphere's own label, which
+                // sits centred above or below the same point
+                x = end.isStart ? end.p.x - 64 : end.p.x + 64;
+                y = end.p.y + 2;
                 anchor = end.isStart ? 'end' : 'start';
             }
             setText(name, end.name);

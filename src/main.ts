@@ -7,11 +7,12 @@ import { getModuleById } from './ontology/catalog';
 import { WaveManifoldScene } from './scenes/home/WaveManifoldScene';
 import { SCENE_REGISTRY } from './scenes/registry';
 import type { FibonacciCursor } from './shell/FibonacciCursor';
+import { FREEZE_MODE, installDeterministicRandom } from './shell/freezeMode';
 import { ModuleShell } from './shell/ModuleShell';
 import { ScaleAtlasHome } from './shell/ScaleAtlasHome';
 import './shell/shell.css';
 
-function withViewTransition(updateDom: () => void, focusTargetId?: string): void {
+function withViewTransition(updateDom: () => void, focusTargetId?: string, animate = true): void {
     const doc = document as Document & {
         startViewTransition?: (cb: () => void) => {
             ready: Promise<void>;
@@ -19,8 +20,10 @@ function withViewTransition(updateDom: () => void, focusTargetId?: string): void
             finished: Promise<void>;
         };
     };
-    // View transitions abort (and reject) when the document is hidden, so skip them there
-    if (!doc.startViewTransition || document.hidden) {
+    // Skip the transition when there is nothing on screen to morph from (first paint), when the
+    // document is hidden (transitions abort), or in freeze mode. A transition defers the DOM update
+    // until the next rendered frame, so the first paint must never depend on one.
+    if (!animate || !doc.startViewTransition || document.hidden || FREEZE_MODE) {
         updateDom();
         if (focusTargetId) document.getElementById(focusTargetId)?.focus();
         return;
@@ -48,7 +51,12 @@ function bootstrap(): void {
     const shellRoot = document.getElementById('app-shell');
     if (!(canvas instanceof HTMLCanvasElement) || !shellRoot) return;
 
+    if (FREEZE_MODE) {
+        installDeterministicRandom();
+        document.documentElement.dataset.freeze = '';
+    }
     const renderer = new RendererSingleton(canvas);
+    if (FREEZE_MODE) renderer.setPaused(true);
     const audio = new WaveAudioEngine();
     // The silence spiral cursor is decorative: load it after first paint so it stays out of the entry chunk
     let cursor: FibonacciCursor | null = null;
@@ -66,8 +74,13 @@ function bootstrap(): void {
             // Decorative only: without it the home atlas simply never runs the silence spiral
         });
     };
-    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadCursor, { timeout: 1500 });
-    else setTimeout(loadCursor, 300);
+    if (FREEZE_MODE) {
+        // No silence spiral in freeze mode: it would dolly the atlas away mid-snapshot
+    } else if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(loadCursor, { timeout: 1500 });
+    } else {
+        setTimeout(loadCursor, 300);
+    }
     let activeUi: { dispose(): void } | null = null;
     let routeToken = 0;
 
@@ -105,7 +118,7 @@ function bootstrap(): void {
             );
             home.mount();
             activeUi = home;
-        }, 'home-heading');
+        }, 'home-heading', activeUi !== null);
     };
 
     const mountModule = async (moduleId: string, pushHistory = true) => {
@@ -156,7 +169,7 @@ function bootstrap(): void {
             );
             shell.mount();
             activeUi = shell;
-        }, 'module-heading');
+        }, 'module-heading', activeUi !== null);
     };
 
     window.addEventListener('popstate', () => {

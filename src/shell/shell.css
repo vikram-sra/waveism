@@ -1140,6 +1140,15 @@ body {
     display: none;
 }
 
+/* ============ FREEZE MODE (visual regression snapshots) ============ */
+[data-freeze] *,
+[data-freeze] *::before,
+[data-freeze] *::after {
+    transition: none !important;
+    animation: none !important;
+    caret-color: transparent !important;
+}
+
 /* ============ REDUCED MOTION ============ */
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),

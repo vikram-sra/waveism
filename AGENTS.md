@@ -12,6 +12,8 @@ This file is the shared brief for every coding agent (Claude Code, Gemini CLI, A
 | Typecheck | `npm run typecheck` |
 | Unit / physics tests | `npm test` (Vitest, Node — no browser) |
 | Production build | `npm run build` (tsc → vite build → prerender SEO shells) |
+| Browser tests | `npm run build && npm run e2e` (Playwright on `vite preview`, pages loaded with `?freeze`) |
+| Screenshot baselines | `npm run e2e:update` (rewrites this OS's baselines in `e2e/__screenshots__/`; review the images before committing) |
 | Full release gate | `npm run verify` (typecheck + tests + build + budgets + `run.mjs` source guards + agent sync check) |
 | Regenerate agent wrappers | `npm run agents:sync` |
 
@@ -31,7 +33,8 @@ src/ontology/catalog.ts         MODULE_CATALOG (ModuleMeta), EPISTEMIC_META, REG
 src/ontology/equations.source.json  LaTeX → MathML at build time (virtual:waveism-mathml, temml)
 src/shell/                      ScaleAtlasHome + motionSystem (home), ModuleShell (module HUD),
                                 FibonacciCursor (silence spiral), sphereTotems, shell.css
-tests/phaseN.test.ts            physics conservation, lifecycle fuzzers, VRAM swap stress, budgets
+tests/*.test.ts                 Vitest: physics conservation, lifecycle fuzzers, VRAM swap stress, atlas layout
+e2e/*.pw.ts                     Playwright: home layout/label overlap, touch & keyboard, every module route, screenshots
 scripts/                        verify-budgets.mjs, prerender-routes.mjs, sync-agents.mjs
 run.mjs                         CLI: dev / serve dist / source guards (`verify`) / list routes
 ```
@@ -71,6 +74,7 @@ Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MOD
 **Shell & UX**
 - Pointer and touch share one bounded state machine; clamp pitch on both.
 - Respect `prefers-reduced-motion`; keep `viewport-fit=cover` safe areas.
+- `?freeze` (src/shell/freezeMode.ts) must stay deterministic: seeded `Math.random`, paused renderer, no cursor, no transitions. Never let the first paint wait on a view transition or a rendered frame.
 - The pre-SPA `modules/*.html` and `components/` are retired (last present at tag `v2.0.0-rc1`); `run.mjs verify` fails if they reappear.
 - Ruler reference labels come from `src/ontology/scaleReferences.ts` (spec in `docs/specs/scale-references.md`); edit that data only through the spec workflow.
 - Home atlas: spheres are DOM nodes positioned from `Page1MotionSystem.step()`; the ruler/probe overlay comes from `getGuides()`. Scale-bound modules sit on the ruler by `scaleOrder`; labels that don't start with `10` are scale-free and orbit above.
