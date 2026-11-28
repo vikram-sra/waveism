@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.join(ROOT, 'dist');
 const MODULES_DIR = path.join(ROOT, 'modules');
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = Number(process.env.PORT) || 8000;
@@ -32,6 +33,8 @@ const MIME_TYPES = {
     '.ico': 'image/x-icon',
     '.webp': 'image/webp',
     '.woff2': 'font/woff2',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.wasm': 'application/wasm',
     '.txt': 'text/plain; charset=utf-8',
     '.xml': 'application/xml; charset=utf-8',
 };
@@ -43,8 +46,8 @@ Usage:
   ./run.mjs [command] [options]
 
 Commands:
-  dev             Run verify checks then start local dev server (default)
-  serve           Start local static HTTP server
+  dev             Start Vite dev server with TypeScript/HMR (runs verify first unless --no-verify)
+  serve           Start local static HTTP server for built dist/
   verify          Run JS/CSS/HTML/PWA/physics checks (aliases: check, test)
   list            List index and all visualization module routes
   help            Show this help message (flags: -h, --help)
@@ -208,9 +211,14 @@ function verify() {
             let inlineCount = 0;
             for (const rel of htmlFiles) {
                 const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+                for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi)) {
+                    const attrs = m[1] || '';
+                    if (/type\s*=\s*["']application\/ld\+json["']/i.test(attrs)) {
+                        JSON.parse(m[2]);
+                        continue;
+                    }
                     inlineCount++;
-                    new vm.Script(m[1], { filename: `${rel}#script${inlineCount}` });
+                    new vm.Script(m[2], { filename: `${rel}#script${inlineCount}` });
                 }
             }
             return `${jsFiles.length} JS files, ${inlineCount} inline <script> blocks`;
@@ -238,9 +246,14 @@ function verify() {
                 assert(!/no-store/i.test(html), `${rel} contains Cache-Control: no-store`);
                 assert(!/user-scalable=no/i.test(html), `${rel} contains user-scalable=no`);
                 assert(!/shared\.(css|js)\?v=5/.test(html), `${rel} still references ?v=5`);
-                assert(html.includes('shared.css?v=6'), `${rel} missing shared.css?v=6`);
-                assert(html.includes('shared.js?v=6'), `${rel} missing shared.js?v=6`);
-                assert(html.includes('createManagedLoop'), `${rel} missing createManagedLoop`);
+                assert(html.includes('viewport-fit=cover'), `${rel} missing viewport-fit=cover`);
+                if (rel === 'index.html') {
+                    assert(html.includes('/src/main.ts'), 'index.html missing Vite entry /src/main.ts');
+                } else {
+                    assert(html.includes('shared.css?v=6'), `${rel} missing shared.css?v=6`);
+                    assert(html.includes('shared.js?v=6'), `${rel} missing shared.js?v=6`);
+                    assert(html.includes('createManagedLoop'), `${rel} missing createManagedLoop`);
+                }
             }
             for (const rel of threeModules) {
                 const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -252,9 +265,6 @@ function verify() {
 
             for (const rel of htmlFiles) {
                 const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                if (rel !== 'index.html') {
-                    assert(html.includes('viewport-fit=cover'), `${rel} missing viewport-fit=cover`);
-                }
                 if (html.includes('three.min.js')) {
                     assert(html.includes('integrity="sha512-'), `${rel} missing SRI integrity hash on three.min.js`);
                 }
@@ -381,7 +391,7 @@ function verify() {
     return results.every(Boolean);
 }
 
-function resolveRequestPath(rawUrl) {
+function resolveRequestPath(rawUrl, serveRoot = DIST_DIR) {
     let pathname;
     try {
         pathname = new URL(rawUrl, 'http://localhost').pathname;
@@ -397,8 +407,8 @@ function resolveRequestPath(rawUrl) {
     }
 
     const stripped = decoded.replace(/^\/+/, '');
-    const candidate = path.resolve(ROOT, stripped);
-    if (candidate !== ROOT && !candidate.startsWith(ROOT + path.sep)) {
+    const candidate = path.resolve(serveRoot, stripped);
+    if (candidate !== serveRoot && !candidate.startsWith(serveRoot + path.sep)) {
         return { status: 403 };
     }
 
@@ -461,6 +471,11 @@ function listenWithFallback(server, host, port, explicit) {
 }
 
 async function serve(opts) {
+    if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+        console.error('dist/index.html not found. Run "npm run build" first (or "npm run dev" for Vite HMR).');
+        process.exit(1);
+    }
+
     const server = http.createServer((req, res) => {
         const method = (req.method || 'GET').toUpperCase();
         if (method !== 'GET' && method !== 'HEAD') {
@@ -469,9 +484,11 @@ async function serve(opts) {
             return;
         }
 
-        const resolved = resolveRequestPath(req.url || '/');
+        const resolved = resolveRequestPath(req.url || '/', DIST_DIR);
         const headers = {
-            'Cache-Control': 'no-cache',
+            'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+            Pragma: 'no-cache',
+            Expires: '0',
             'X-Content-Type-Options': 'nosniff',
         };
 
@@ -486,7 +503,7 @@ async function serve(opts) {
 
         const ext = path.extname(resolved.filePath).toLowerCase();
         headers['Content-Type'] = MIME_TYPES[ext] || 'application/octet-stream';
-        if (path.relative(ROOT, resolved.filePath) === 'sw.js') {
+        if (path.relative(DIST_DIR, resolved.filePath) === 'sw.js') {
             headers['Service-Worker-Allowed'] = '/';
         }
 
@@ -499,7 +516,7 @@ async function serve(opts) {
 
     const boundPort = await listenWithFallback(server, opts.host, opts.port, opts.portExplicit);
     const url = `http://${opts.host}:${boundPort}/`;
-    console.log(`Serving Waveism at ${url} (Ctrl+C to stop)`);
+    console.log(`Serving Waveism (dist/) at ${url} (Ctrl+C to stop)`);
     if (opts.open) openBrowser(url);
 
     let shuttingDown = false;
@@ -511,6 +528,23 @@ async function serve(opts) {
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
+}
+
+function runViteDev(opts) {
+    const bin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite');
+    if (!fs.existsSync(bin)) {
+        return false;
+    }
+    const args = ['--host', opts.host, '--port', String(opts.port)];
+    if (opts.portExplicit) args.push('--strictPort');
+    if (opts.open) args.push('--open');
+
+    const child = spawn(bin, args, { cwd: ROOT, stdio: 'inherit' });
+    child.on('exit', (code, signal) => {
+        if (signal) process.kill(process.pid, signal);
+        process.exit(code ?? 0);
+    });
+    return true;
 }
 
 async function main() {
@@ -534,8 +568,9 @@ async function main() {
     if (opts.command === 'verify') {
         process.exit(verify() ? 0 : 1);
     }
-    if (opts.command === 'dev' && !opts.noVerify) {
-        if (!verify()) process.exit(1);
+    if (opts.command === 'dev') {
+        if (!opts.noVerify && !verify()) process.exit(1);
+        if (runViteDev(opts)) return;
     }
     await serve(opts);
 }

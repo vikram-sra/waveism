@@ -1,20 +1,20 @@
 # Netlify Build Configuration
 [build]
-  publish = "."
-  
+  command = "npm run build"
+  publish = "dist"
+
 # Custom Headers for Performance & Security
 [[headers]]
   for = "/*"
   [headers.values]
-    # Security Headers
     X-Frame-Options = "SAMEORIGIN"
     X-Content-Type-Options = "nosniff"
     Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-    
-# Cache static assets for 1 year
+
+# Content-hashed Vite bundles + static images: 1-year immutable
 [[headers]]
   for = "/assets/*"
   [headers.values]
@@ -25,12 +25,17 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# HTML, manifest, and Service Worker must always revalidate
 [[headers]]
-  for = "/components/*"
+  for = "/index.html"
   [headers.values]
-    Cache-Control = "public, max-age=3600, must-revalidate"
+    Cache-Control = "public, max-age=0, must-revalidate"
 
-# Cache manifest and service worker for shorter time (updates matter)
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
 [[headers]]
   for = "/manifest.json"
   [headers.values]
@@ -41,8 +46,8 @@
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
 
-# 404 fallback (optional - serves index.html for SPA-like behavior)
-# [[redirects]]
-#   from = "/*"
-#   to = "/index.html"
-#   status = 404
+# Ported SPA route rewrites (preserve clean URLs & .html bookmarks)
+[[redirects]]
+  from = "/modules/:slug"
+  to = "/modules/:slug/index.html"
+  status = 200
