@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,6 +131,10 @@ export default defineConfig({
             },
         }),
     ],
+    test: {
+        // Only this checkout's suites (agent worktrees under .claude/ carry their own copies)
+        include: ['tests/**/*.test.ts'],
+    },
     build: {
         target: 'es2022',
         sourcemap: false,
