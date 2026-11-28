@@ -551,6 +551,12 @@ describe('Phase 5 Page 1 Coupled Motion System', () => {
                 strokeCalls++;
             },
             setLineDash: () => { },
+            clip: () => { },
+            scale: () => { },
+            fillRect: () => { },
+            createRadialGradient: () => ({ addColorStop: () => { } }),
+            shadowColor: '',
+            shadowBlur: 0,
             fillStyle: '',
             strokeStyle: '',
             lineWidth: 1,

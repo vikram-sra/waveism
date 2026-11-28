@@ -20,8 +20,13 @@ const SCALE_ORDER = [
 const VIEWPORTS = [
     { name: 'desktop', width: 1440, height: 900 },
     { name: 'laptop', width: 1024, height: 768 },
+    { name: 'tablet', width: 768, height: 1024 },
     { name: 'phone', width: 390, height: 844 },
+    { name: 'small-phone', width: 360, height: 640 },
 ] as const;
+
+/** Viewports with committed screenshot baselines (the others run layout checks only). */
+const VISUAL_VIEWPORTS = new Set(['desktop', 'laptop', 'phone']);
 
 /** Fail the test on any uncaught page error or console error. */
 function watchErrors(page: Page): string[] {
@@ -77,6 +82,64 @@ for (const vp of VIEWPORTS) {
             expect(errors).toEqual([]);
         });
 
+        test('no sphere label runs into another sphere or another label', async ({ page }) => {
+            await openHome(page);
+            const nodes = await page.locator('.wave-node').evaluateAll((ns) =>
+                ns.map((n) => {
+                    const o = n.querySelector('.sphere-orb')!.getBoundingClientRect();
+                    const b = n.querySelector('.wave-node-body')!.getBoundingClientRect();
+                    return {
+                        id: (n as HTMLElement).dataset.moduleId!,
+                        cx: o.x + o.width / 2,
+                        cy: o.y + o.height / 2,
+                        r: o.width / 2,
+                        label: { l: b.left, r: b.right, t: b.top, b: b.bottom },
+                    };
+                }),
+            );
+            // A label box and a sphere disc intersect when the closest box point is inside the disc
+            const hitsDisc = (L: { l: number; r: number; t: number; b: number }, cx: number, cy: number, r: number) => {
+                const px = Math.max(L.l, Math.min(cx, L.r));
+                const py = Math.max(L.t, Math.min(cy, L.b));
+                return Math.hypot(px - cx, py - cy) < r - 1;
+            };
+            const boxes = (A: typeof nodes[number]['label'], B: typeof nodes[number]['label']) =>
+                Math.min(A.r, B.r) - Math.max(A.l, B.l) > 1 && Math.min(A.b, B.b) - Math.max(A.t, B.t) > 1;
+            for (const a of nodes) {
+                for (const b of nodes) {
+                    if (a.id === b.id) continue;
+                    expect(hitsDisc(a.label, b.cx, b.cy, b.r), `${a.id} label under ${b.id} sphere`).toBe(false);
+                    if (a.id < b.id) expect(boxes(a.label, b.label), `${a.id} / ${b.id} labels overlap`).toBe(false);
+                }
+            }
+        });
+
+        test('the intro text does not cover any sphere', async ({ page }) => {
+            await openHome(page);
+            const hero = await page.locator('#home-hero').evaluate((h) => {
+                // Union of the visible text lines (the section box itself can be wider than its text)
+                const rects = [...h.children]
+                    .filter((c) => getComputedStyle(c).display !== 'none')
+                    .map((c) => c.getBoundingClientRect());
+                return {
+                    l: Math.min(...rects.map((r) => r.left)),
+                    r: Math.max(...rects.map((r) => r.right)),
+                    t: Math.min(...rects.map((r) => r.top)),
+                    b: Math.max(...rects.map((r) => r.bottom)),
+                };
+            });
+            const nodes = await page.locator('.wave-node').evaluateAll((ns) =>
+                ns.map((n) => {
+                    const r = n.getBoundingClientRect();
+                    return { id: (n as HTMLElement).dataset.moduleId, l: r.left, r: r.right, t: r.top, b: r.bottom };
+                }),
+            );
+            for (const n of nodes) {
+                const overlap = hero.l < n.r && hero.r > n.l && hero.t < n.b && hero.b > n.t;
+                expect(overlap, `intro text covers ${n.id}`).toBe(false);
+            }
+        });
+
         test('ruler end labels never overlap a sphere or its label', async ({ page }) => {
             await openHome(page);
             const labels = await page.locator('#space-nav-signals .atlas-end, #space-nav-signals .atlas-end-sub').evaluateAll((els) =>
@@ -112,6 +175,7 @@ for (const vp of VIEWPORTS) {
         });
 
         test('matches the visual baseline', async ({ page }) => {
+            test.skip(!VISUAL_VIEWPORTS.has(vp.name), 'layout-only viewport');
             skipWithoutBaseline(`home-${vp.name}.png`);
             await openHome(page);
             await expect(page).toHaveScreenshot(`home-${vp.name}.png`);

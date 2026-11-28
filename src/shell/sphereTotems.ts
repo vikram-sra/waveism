@@ -19,6 +19,30 @@ export const SPHERE_TOTEM_IDS = [
     'cosmic',
 ] as const;
 
+/** Rendering detail for one sphere (tier drives the rim style). */
+export interface SphereTotemStyle {
+    tier?: 'established' | 'open_question' | 'waveism_metaphor';
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+    const h = hex.replace('#', '');
+    const full = h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h;
+    const n = parseInt(full, 16);
+    return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [0, 221, 255];
+}
+
+const rgba = ([r, g, b]: [number, number, number], a: number) => `rgba(${r},${g},${b},${a.toFixed(3)})`;
+const mixWhite = ([r, g, b]: [number, number, number], k: number): [number, number, number] => [
+    Math.round(r + (255 - r) * k),
+    Math.round(g + (255 - g) * k),
+    Math.round(b + (255 - b) * k),
+];
+
+/**
+ * Draws one home-atlas sphere: a lit glass body tinted by the module accent, the module's
+ * animated neon symbol inside it, and a specular glass highlight on top. All lengths scale with
+ * `size`, so the same drawing stays crisp when rendered at a higher resolution and scaled down.
+ */
 export function drawSphereTotem(
     c: CanvasRenderingContext2D,
     id: string,
@@ -26,54 +50,141 @@ export function drawSphereTotem(
     size: number,
     t: number,
     signalLock = 0,
+    style: SphereTotemStyle = {},
 ): void {
     const half = size * 0.5;
-    const s = size * 0.32;
+    const u = size / 74; // 1 unit = 1 px of the original 74 px sphere
+    const r = half - 1.5 * u;
+    const s = size * 0.3;
+    const rgb = hexToRgb(color);
+    const lock = Math.max(0, Math.min(1, signalLock));
 
     c.clearRect(0, 0, size, size);
     c.save();
     c.translate(half, half);
 
-    // 0. Subtle 3D tumbling spherical meridian & equator rings (3D volume kinetic depth cue)
-    const globeR = half * 0.88;
+    // ── Glass body ────────────────────────────────────────────────────────────
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fillStyle = '#04080f';
+    c.fill();
+
+    // Key light from the upper left, tinted by the accent
+    const key = c.createRadialGradient(-0.38 * r, -0.42 * r, 0.04 * r, 0, 0, r * 1.05);
+    key.addColorStop(0, rgba(mixWhite(rgb, 0.35), 0.42 + lock * 0.12));
+    key.addColorStop(0.38, rgba(rgb, 0.16 + lock * 0.06));
+    key.addColorStop(1, rgba([2, 5, 12], 0));
+    c.fillStyle = key;
+    c.fill();
+
+    // Back-light bouncing in from the lower right
+    const bounce = c.createRadialGradient(0.5 * r, 0.62 * r, 0, 0.5 * r, 0.62 * r, 0.75 * r);
+    bounce.addColorStop(0, rgba(rgb, 0.26 + lock * 0.1));
+    bounce.addColorStop(1, rgba(rgb, 0));
+    c.fillStyle = bounce;
+    c.fill();
+
+    // Limb darkening gives the disc volume
+    const limb = c.createRadialGradient(0, 0, 0.55 * r, 0, 0, r);
+    limb.addColorStop(0, 'rgba(0,0,0,0)');
+    limb.addColorStop(1, 'rgba(0,0,0,0.55)');
+    c.fillStyle = limb;
+    c.fill();
+
+    // ── Interior: clipped to the glass ─────────────────────────────────────────
     c.save();
-    c.strokeStyle = color;
-    c.lineWidth = 0.75;
-    c.globalAlpha = 0.15 + signalLock * 0.14;
+    c.beginPath();
+    c.arc(0, 0, r - 0.5 * u, 0, Math.PI * 2);
+    c.clip();
+
+    // Tumbling meridian & equator rings (depth cue)
+    c.strokeStyle = rgba(rgb, 0.16 + lock * 0.14);
+    c.lineWidth = 0.7 * u;
+    const globeR = r * 0.9;
     const tiltA = t * 0.65;
     const tiltB = t * 0.48 + 1.1;
     c.beginPath();
-    c.ellipse(0, 0, globeR, Math.max(1.5, Math.abs(Math.cos(tiltA)) * globeR), tiltA * 0.35, 0, Math.PI * 2);
+    c.ellipse(0, 0, globeR, Math.max(1.5 * u, Math.abs(Math.cos(tiltA)) * globeR), tiltA * 0.35, 0, Math.PI * 2);
     c.stroke();
     c.beginPath();
-    c.ellipse(0, 0, Math.max(1.5, Math.abs(Math.sin(tiltB)) * globeR), globeR, -tiltB * 0.25, 0, Math.PI * 2);
+    c.ellipse(0, 0, Math.max(1.5 * u, Math.abs(Math.sin(tiltB)) * globeR), globeR, -tiltB * 0.25, 0, Math.PI * 2);
     c.stroke();
-    c.restore();
 
-    // 1. Orbiting micro-aura particles (from original drawTotem)
-    c.fillStyle = color;
+    // Orbiting micro-aura particles
+    c.fillStyle = rgba(mixWhite(rgb, 0.3), 1);
     for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2 + t * 0.55;
-        const dist = s * (1.02 + Math.sin(t * 1.4 + i) * 0.08);
-        c.globalAlpha = 0.22 + signalLock * 0.25 + Math.sin(t * 2 + i) * 0.08;
+        const dist = s * (1.12 + Math.sin(t * 1.4 + i) * 0.08);
+        c.globalAlpha = 0.28 + lock * 0.25 + Math.sin(t * 2 + i) * 0.08;
         c.beginPath();
-        c.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, 1.15, 0, Math.PI * 2);
+        c.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, 1.05 * u, 0, Math.PI * 2);
         c.fill();
     }
+    c.globalAlpha = 1;
 
-    // 2. Soft outer halo pass + crisp primary pass of original homepage symbol
+    // Neon symbol: coloured glow tube, then a bright thin core
     c.lineCap = 'round';
     c.lineJoin = 'round';
-
     c.save();
-    c.globalAlpha = 0.22 + signalLock * 0.2;
-    renderOriginalSymbol(c, id, color, s, t, 3.6);
+    c.shadowColor = rgba(rgb, 0.9);
+    c.shadowBlur = (6 + lock * 5) * u;
+    c.globalAlpha = 0.95;
+    renderOriginalSymbol(c, id, color, s, t, 1.6 * u, u);
+    c.restore();
+    c.save();
+    c.globalAlpha = 0.85;
+    renderOriginalSymbol(c, id, rgba(mixWhite(rgb, 0.65), 1), s, t, 0.6 * u, u);
     c.restore();
 
+    c.restore(); // end clip
+
+    // ── Glass surface ─────────────────────────────────────────────────────────
+    // Fresnel rim: brighter toward the edge
+    const fresnel = c.createRadialGradient(0, 0, 0.8 * r, 0, 0, r);
+    fresnel.addColorStop(0, rgba(rgb, 0));
+    fresnel.addColorStop(1, rgba(mixWhite(rgb, 0.2), 0.32 + lock * 0.25));
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fillStyle = fresnel;
+    c.fill();
+
+    // Specular highlight: soft window reflection plus a small hot spot
     c.save();
-    c.globalAlpha = 0.92;
-    renderOriginalSymbol(c, id, color, s, t, 1.45);
+    c.translate(-0.36 * r, -0.44 * r);
+    c.rotate(-0.55);
+    const spec = c.createRadialGradient(0, 0, 0, 0, 0, 0.42 * r);
+    spec.addColorStop(0, 'rgba(255,255,255,0.42)');
+    spec.addColorStop(0.55, 'rgba(255,255,255,0.10)');
+    spec.addColorStop(1, 'rgba(255,255,255,0)');
+    c.scale(1, 0.52);
+    c.beginPath();
+    c.arc(0, 0, 0.42 * r, 0, Math.PI * 2);
+    c.fillStyle = spec;
+    c.fill();
     c.restore();
+    const hot = c.createRadialGradient(-0.44 * r, -0.5 * r, 0, -0.44 * r, -0.5 * r, 0.09 * r);
+    hot.addColorStop(0, 'rgba(255,255,255,0.9)');
+    hot.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = hot;
+    c.beginPath();
+    c.arc(-0.44 * r, -0.5 * r, 0.09 * r, 0, Math.PI * 2);
+    c.fill();
+
+    // Thin lower-edge reflection
+    c.beginPath();
+    c.arc(0, 0, r * 0.9, Math.PI * 0.18, Math.PI * 0.82);
+    c.strokeStyle = 'rgba(255,255,255,0.10)';
+    c.lineWidth = 1 * u;
+    c.stroke();
+
+    // Rim line: solid for established physics, dashed for open questions
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.strokeStyle = rgba(mixWhite(rgb, 0.15 + lock * 0.3), 0.55 + lock * 0.4);
+    c.lineWidth = 1.1 * u;
+    if (style.tier === 'open_question') c.setLineDash([4 * u, 3.2 * u]);
+    c.stroke();
+    c.setLineDash([]);
 
     c.restore();
 }
@@ -85,6 +196,7 @@ function renderOriginalSymbol(
     s: number,
     t: number,
     strokeWidth: number,
+    u = 1,
 ): void {
     c.strokeStyle = color;
     c.fillStyle = color;
@@ -94,8 +206,8 @@ function renderOriginalSymbol(
         case 'wave_theory': {
             for (let i = -2; i <= 2; i++) {
                 c.beginPath();
-                c.setLineDash(i % 2 === 0 ? [] : [3, 3]);
-                for (let y = -s; y <= s; y += 3) {
+                c.setLineDash(i % 2 === 0 ? [] : [3 * u, 3 * u]);
+                for (let y = -s; y <= s; y += 2 * u) {
                     const x = i * (s * 0.26) + Math.sin(y * 0.18 - t * 2.6) * (s * 0.16);
                     if (y === -s) c.moveTo(x, y);
                     else c.lineTo(x, y);
@@ -117,7 +229,7 @@ function renderOriginalSymbol(
             c.rect(-s * 0.72, -s * 0.72, s * 1.44, s * 1.44);
             c.stroke();
             c.beginPath();
-            c.setLineDash([2, 3]);
+            c.setLineDash([2 * u, 3 * u]);
             c.moveTo(-s * 0.4, -s * 0.4);
             c.lineTo(-s * 0.72, -s * 0.72);
             c.moveTo(s * 0.4, -s * 0.4);
@@ -133,25 +245,27 @@ function renderOriginalSymbol(
         }
 
         case 'chaos': {
-            c.beginPath();
-            const ca = -1.4 + Math.sin(t * 0.22) * 0.28;
+            // Clifford attractor x' = sin(a·y) + c·cos(a·x), y' = sin(b·x) + d·cos(b·y), drawn as a
+            // point cloud (a polyline through it zig-zags into a blob). |x| ≤ 1+|c|, |y| ≤ 1+|d|.
+            const ca = -1.4 + Math.sin(t * 0.22) * 0.06;
             const cb = 1.6;
             const cc = 1.0;
             const cd = 0.7;
             let cx = 0.1;
             let cy = 0.1;
-            for (let i = 0; i < 85; i++) {
-                const nx = Math.sin(ca * cy) - Math.cos(cb * cx);
-                const ny = Math.sin(cc * cx) - Math.cos(cd * cy);
+            const k = (s * 0.92) / 2;
+            const dot = Math.max(0.45 * u, strokeWidth * 0.5);
+            const prevAlpha = c.globalAlpha;
+            c.globalAlpha = prevAlpha * 0.75;
+            for (let i = 0; i < 1600; i++) {
+                const nx = Math.sin(ca * cy) + cc * Math.cos(ca * cx);
+                const ny = Math.sin(cb * cx) + cd * Math.cos(cb * cy);
                 cx = nx;
                 cy = ny;
-                if (i === 0) c.moveTo(cx * s * 0.46, cy * s * 0.46);
-                else c.lineTo(cx * s * 0.46, cy * s * 0.46);
+                if (i < 20) continue; // skip the transient before the orbit settles on the attractor
+                c.fillRect(cx * k - dot / 2, cy * k - dot / 2, dot, dot);
             }
-            c.stroke();
-            c.beginPath();
-            c.arc(0, 0, 2.2, 0, Math.PI * 2);
-            c.fill();
+            c.globalAlpha = prevAlpha;
             break;
         }
 
@@ -169,7 +283,7 @@ function renderOriginalSymbol(
             const sPos = Math.sin(t * 1.4) * (s * 0.72);
             c.save();
             c.strokeStyle = '#ffffff';
-            c.lineWidth = 1;
+            c.lineWidth = Math.max(0.6 * u, strokeWidth * 0.7);
             c.beginPath();
             c.moveTo(-s * 0.42, sPos);
             c.lineTo(s * 0.42, sPos);
@@ -206,7 +320,7 @@ function renderOriginalSymbol(
                 c.lineTo(0, -len);
                 c.stroke();
                 c.beginPath();
-                c.arc(0, -len, 1.4, 0, Math.PI * 2);
+                c.arc(0, -len, 1.4 * u, 0, Math.PI * 2);
                 c.fill();
             }
             c.restore();
@@ -231,7 +345,7 @@ function renderOriginalSymbol(
 
         case 'quantum': {
             c.beginPath();
-            c.arc(0, 0, 3.2, 0, Math.PI * 2);
+            c.arc(0, 0, 3.2 * u, 0, Math.PI * 2);
             c.fill();
             for (let i = 0; i < 3; i++) {
                 c.beginPath();
@@ -243,13 +357,13 @@ function renderOriginalSymbol(
 
         case 'uncertainty': {
             c.save();
-            const jx = Math.sin(t * 9.7) * Math.cos(t * 5.3) > 0.75 ? Math.sin(t * 23) * 2.5 : 0;
-            const jy = Math.cos(t * 8.1) * Math.sin(t * 6.7) > 0.75 ? Math.cos(t * 19) * 2.5 : 0;
+            const jx = Math.sin(t * 9.7) * Math.cos(t * 5.3) > 0.75 ? Math.sin(t * 23) * 2.5 * u : 0;
+            const jy = Math.cos(t * 8.1) * Math.sin(t * 6.7) > 0.75 ? Math.cos(t * 19) * 2.5 * u : 0;
             c.translate(jx, jy);
             c.beginPath();
             c.rect(-s * 0.62, -s * 0.62, s * 1.24, s * 1.24);
             c.stroke();
-            c.setLineDash([3, 3]);
+            c.setLineDash([3 * u, 3 * u]);
             c.beginPath();
             c.moveTo(-s * 0.62, -s * 0.62);
             c.lineTo(s * 0.62, s * 0.62);
@@ -273,7 +387,7 @@ function renderOriginalSymbol(
             }
             c.closePath();
             c.stroke();
-            c.setLineDash([2, 4]);
+            c.setLineDash([2 * u, 4 * u]);
             c.beginPath();
             c.arc(0, 0, s * 0.42, 0, Math.PI * 2);
             c.stroke();

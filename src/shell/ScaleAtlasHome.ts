@@ -5,7 +5,7 @@ import { EPISTEMIC_META, MODULE_CATALOG, getEquationMathML } from '../ontology/c
 import type { WaveManifoldScene } from '../scenes/home/WaveManifoldScene';
 import type { FibonacciCursor } from './FibonacciCursor';
 import { nearestScaleReference, type ScaleReference } from '../ontology/scaleReferences';
-import { Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
+import { nodeMetricsFor, sphereSizeFor, Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
 import { FREEZE_MODE } from './freezeMode';
 import { drawSphereTotem } from './sphereTotems';
 
@@ -19,7 +19,11 @@ interface SphereDomEntry {
     accentHex: string;
     el: HTMLAnchorElement;
     ctx2d: CanvasRenderingContext2D | null;
+    /** On-screen sphere diameter (CSS px) at perspective scale 1. */
     logicalSize: number;
+    /** Diameter the node is actually laid out and drawn at (logicalSize × SPHERE_SUPERSAMPLE). */
+    drawSize: number;
+    tier: ModuleTier;
     lastPhase: number;
     lastLock: number;
 }
@@ -73,7 +77,10 @@ export function isScaleFree(scaleLabel: string): boolean {
 
 export function buildScaleInfo(): Map<string, ScaleInfo> {
     return new Map(
-        MODULE_CATALOG.map((m) => [m.id, { scaleOrder: m.scaleOrder, scaleFree: isScaleFree(m.scaleLabel) }]),
+        MODULE_CATALOG.map((m) => [
+            m.id,
+            { scaleOrder: m.scaleOrder, scaleFree: isScaleFree(m.scaleLabel), labelChars: m.title.length },
+        ]),
     );
 }
 
@@ -118,6 +125,14 @@ function pool(group: Element, n: number, make: () => SVGElement): SVGElement[] {
     while (group.childElementCount > n) group.lastElementChild!.remove();
     return Array.from(group.children) as SVGElement[];
 }
+
+type ModuleTier = (typeof MODULE_CATALOG)[number]['epistemicTier'];
+
+/**
+ * Sphere nodes are laid out and drawn this many times larger than their on-screen size and scaled
+ * down by the per-frame transform. Covers the largest perspective × hover scale (~1.6) crisply.
+ */
+const SPHERE_SUPERSAMPLE = 1.6;
 
 /** How long the intro title stays on screen before fading away. */
 const HERO_VISIBLE_MS = 6000;
@@ -436,7 +451,9 @@ export class ScaleAtlasHome {
                 out.screenY > camBasis.viewportH + offMargin;
 
             const style = sp.el.style;
-            style.transform = `translate3d(${out.screenX.toFixed(1)}px, ${out.screenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${out.scale.toFixed(3)})`;
+            // Nodes are laid out SPHERE_SUPERSAMPLE× larger and only ever scaled down, so the compositor
+            // never magnifies a rasterised layer (which is what made spheres and labels look soft)
+            style.transform = `translate3d(${out.screenX.toFixed(1)}px, ${out.screenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${(out.scale / SPHERE_SUPERSAMPLE).toFixed(4)})`;
             style.opacity = out.opacity.toFixed(3);
             style.visibility = out.opacity < 0.01 ? 'hidden' : '';
             style.pointerEvents = offscreen || dolly.dollyProgress > 0.15 ? 'none' : 'auto';
@@ -451,7 +468,7 @@ export class ScaleAtlasHome {
                 out.opacity > 0.01 &&
                 (Math.abs(out.spinPhase - sp.lastPhase) > 0.012 || Math.abs(out.signalLock - sp.lastLock) > 0.02)
             ) {
-                drawSphereTotem(sp.ctx2d, sp.id, sp.accentHex, sp.logicalSize, out.spinPhase, out.signalLock);
+                drawSphereTotem(sp.ctx2d, sp.id, sp.accentHex, sp.drawSize, out.spinPhase, out.signalLock, { tier: sp.tier });
                 sp.lastPhase = out.spinPhase;
                 sp.lastLock = out.signalLock;
             }
@@ -598,31 +615,53 @@ export class ScaleAtlasHome {
                 isStart: false,
             },
         ];
+        // Approximate on-screen boxes of every sphere + its label (sphere on top, two text lines below)
+        const nm = nodeMetricsFor(vw, vh);
+        const nodeBoxes = coords.map((c) => {
+            const sp = this.spheres.get(c.id);
+            const r = (nm.spherePx / 2 + 4) * c.scale;
+            const halfW = Math.max(r, (((sp?.title.length ?? 10) * nm.glyphPx) / 2 + 4) * c.scale);
+            return { l: c.x - halfW, r: c.x + halfW, t: c.y - r, b: c.y + r + nm.labelHPx * c.scale };
+        });
+        const clear = (box: { l: number; r: number; t: number; b: number }) =>
+            box.l >= 4 &&
+            box.r <= vw - 4 &&
+            box.t >= 52 &&
+            box.b <= vh - 4 &&
+            nodeBoxes.every((n) => box.r < n.l || box.l > n.r || box.b < n.t || box.t > n.b);
+
         ends.forEach((end, i) => {
             const { name, value } = dom.endText[i];
             setAttrs(dom.endDots[i], { cx: f(end.p.x), cy: f(end.p.y) });
-            let x: number;
-            let y: number;
-            let anchor: string;
-            if (guides.vertical && end.isStart) {
-                x = end.p.x;
-                y = end.p.y + 20;
-                anchor = 'middle';
-            } else if (guides.vertical) {
-                x = end.p.x - end.side * 16;
-                y = end.p.y - 2;
-                anchor = end.side > 0 ? 'end' : 'start';
-            } else {
-                // Beyond the ruler's end, level with it: clear of the end sphere's own label, which
-                // sits centred above or below the same point
-                x = end.isStart ? end.p.x - 64 : end.p.x + 64;
-                y = end.p.y + 2;
-                anchor = end.isStart ? 'end' : 'start';
-            }
             setText(name, end.name);
             setText(value, `${formatPow10(end.exponent)} m`);
-            setAttrs(name, { x: f(x), y: f(y), 'text-anchor': anchor });
-            setAttrs(value, { x: f(x), y: f(y + 12), 'text-anchor': anchor });
+            const w = Math.max(end.name.length * 7.4, 8 * 6.6);
+            const h = 26;
+            // Candidate spots around the ruler end, preferred first; take the first that clears every
+            // sphere and label, falling back to the preferred spot
+            type Spot = { x: number; y: number; anchor: 'start' | 'middle' | 'end' };
+            const beyond: Spot = guides.vertical
+                ? end.isStart
+                    ? { x: end.p.x, y: end.p.y + 20, anchor: 'middle' }
+                    : { x: end.p.x, y: end.p.y - 22, anchor: 'middle' }
+                : end.isStart
+                  ? { x: end.p.x - 64, y: end.p.y + 2, anchor: 'end' }
+                  : { x: end.p.x + 64, y: end.p.y + 2, anchor: 'start' };
+            const spots: Spot[] = [
+                beyond,
+                { x: end.p.x - end.side * 16, y: end.p.y - 2, anchor: end.side > 0 ? 'end' : 'start' },
+                { x: end.p.x + end.side * 16, y: end.p.y - 2, anchor: end.side > 0 ? 'start' : 'end' },
+                { x: end.p.x, y: end.p.y + 20, anchor: 'middle' },
+                { x: end.p.x, y: end.p.y - 22, anchor: 'middle' },
+                { x: end.isStart ? end.p.x - 14 : end.p.x + 14, y: end.p.y + 22, anchor: end.isStart ? 'end' : 'start' },
+            ];
+            const boxOf = (sp: Spot) => {
+                const l = sp.anchor === 'start' ? sp.x : sp.anchor === 'end' ? sp.x - w : sp.x - w / 2;
+                return { l, r: l + w, t: sp.y - 10, b: sp.y - 10 + h };
+            };
+            const spot = spots.find((sp) => clear(boxOf(sp))) ?? beyond;
+            setAttrs(name, { x: f(spot.x), y: f(spot.y), 'text-anchor': spot.anchor });
+            setAttrs(value, { x: f(spot.x), y: f(spot.y + 12), 'text-anchor': spot.anchor });
         });
 
         if (guides.freeLabel) {
@@ -725,7 +764,9 @@ export class ScaleAtlasHome {
 
         this.clearNodeListeners();
         const vw = window.innerWidth || 1280;
-        const sphereSize = vw <= 640 ? 56 : 74;
+        const sphereSize = sphereSizeFor(vw, window.innerHeight || 800);
+        const drawSize = Math.round(sphereSize * SPHERE_SUPERSAMPLE);
+        stage.style.setProperty('--atlas-k', String(SPHERE_SUPERSAMPLE));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
         // DOM (and so Tab) order follows the ruler: scale-bound modules small → large, then scale-free ones
@@ -743,8 +784,8 @@ export class ScaleAtlasHome {
                     data-module-id="${mod.id}"
                     style="--card-accent:${mod.accentHex};"
                 >
-                    <span class="sphere-orb" style="width:${sphereSize}px;height:${sphereSize}px;">
-                        <canvas class="sphere-orb-canvas" width="${Math.round(sphereSize * dpr)}" height="${Math.round(sphereSize * dpr)}"></canvas>
+                    <span class="sphere-orb" style="width:${drawSize}px;height:${drawSize}px;">
+                        <canvas class="sphere-orb-canvas" width="${Math.round(drawSize * dpr)}" height="${Math.round(drawSize * dpr)}"></canvas>
                     </span>
                     <span class="wave-node-body">
                         <span class="wave-node-title">${mod.title}</span>
@@ -774,6 +815,8 @@ export class ScaleAtlasHome {
                 el: node,
                 ctx2d,
                 logicalSize: sphereSize,
+                drawSize,
+                tier: mod.epistemicTier,
                 lastPhase: Number.NaN,
                 lastLock: -1,
             });
