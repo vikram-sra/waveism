@@ -26,7 +26,10 @@ export class RendererSingleton {
     private paused: boolean;
     private dirtyFrames = 2;
     private currentDpr = 1;
-    private readonly adaptiveDpr = new AdaptiveDprController(1);
+    // Phones: cap at 2× (a 3× backbuffer costs 2.25× the pixels for detail nobody can see at arm's length)
+    private readonly adaptiveDpr = new AdaptiveDprController(1, {
+        maxDpr: typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches !== true ? 2 : 2.5,
+    });
     private readonly pauseListeners = new Set<(paused: boolean) => void>();
 
     constructor(readonly canvas: HTMLCanvasElement) {
@@ -127,6 +130,7 @@ export class RendererSingleton {
     private resize(): void {
         const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
         const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+        this.lastSize = `${width}x${height}@${window.devicePixelRatio}`;
         this.currentDpr = this.adaptiveDpr.setNativeDpr(window.devicePixelRatio || 1);
         this.renderer.setPixelRatio(this.currentDpr);
         this.renderer.setSize(width, height, false);
@@ -135,8 +139,20 @@ export class RendererSingleton {
         this.wake();
     }
 
+    /**
+     * Phones fire resize as the browser bars slide in and out; each backbuffer reallocation is a
+     * hitch, so coalesce bursts and skip no-op resizes.
+     */
+    private resizeTimer = 0;
+    private lastSize = '';
     private readonly onResize = (): void => {
-        this.resize();
+        window.clearTimeout(this.resizeTimer);
+        this.resizeTimer = window.setTimeout(() => {
+            const key = `${Math.max(1, this.canvas.clientWidth || window.innerWidth)}x${Math.max(1, this.canvas.clientHeight || window.innerHeight)}@${window.devicePixelRatio}`;
+            if (key === this.lastSize) return;
+            this.lastSize = key;
+            this.resize();
+        }, 120);
     };
 
     private readonly onVisibilityChange = (): void => {
