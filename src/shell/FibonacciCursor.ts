@@ -5,6 +5,9 @@ const BASE_CURSOR_PX = 38;
 const SILENCE_DELAY_SEC = 1.6;
 const DOLLY_DURATION_SEC = 22.0;
 const SPIN_PERIOD_SEC = 7.5;
+/** Touch mode: pause after a finger lifts before the spiral glides home, and the glide rate (1/s). */
+const GLIDE_DELAY_SEC = 0.25;
+const GLIDE_RATE = 6;
 const ENDLESS_SPIRAL_MAX_THETA = Math.PI * 14.8; // 7.4 turns: 0.0008 -> 1230.7 base units
 const ENDLESS_SPIRAL_R0 = 0.0008;
 const ENDLESS_SPIRAL_SAMPLES = 720;
@@ -263,7 +266,7 @@ export class FibonacciCursor {
      */
     setRestProvider(provider: (() => { x: number; y: number; scale: number } | null) | null): void {
         this.restProvider = provider;
-        if (this.touchMode) this.ensureRestLoop();
+        if (this.touchMode) this.syncToRest(0);
     }
 
     getDollyState(): CursorDollyState {
@@ -287,7 +290,7 @@ export class FibonacciCursor {
             // On touch screens the spiral only exists as a body of the home atlas
             this.visible = isHome;
             this.el?.classList.toggle('is-visible', isHome);
-            if (isHome) this.ensureRestLoop();
+            if (isHome) this.syncToRest(0);
         }
         this.ensureDollyLoop();
     }
@@ -311,26 +314,45 @@ export class FibonacciCursor {
     }
 
     /**
-     * Touch mode: glide the resting spiral to its place in the atlas (and keep it there as the
-     * atlas turns), except while a finger is down or just lifted.
+     * Touch mode: keep the resting spiral on its place in the atlas. Called every frame by the home
+     * atlas's own loop (so it stops whenever the atlas is paused, hidden or settled) and by the
+     * short glide that runs after a finger lifts. Frame-rate independent; snaps under reduced motion.
      */
+    syncToRest(dt: number): void {
+        if (!this.touchMode || !this.isHome || !this.el) return;
+        const rest = this.restProvider?.();
+        if (!rest) return;
+        this.bodyScale = 1.45 * rest.scale;
+        // Current resting place, for tests and debugging
+        this.el.dataset.restX = rest.x.toFixed(1);
+        this.el.dataset.restY = rest.y.toFixed(1);
+        if (!this.touching && !this.canvasActive) {
+            const sinceRelease = (performance.now() - this.releasedAtMs) * 0.001;
+            if (sinceRelease >= GLIDE_DELAY_SEC) {
+                const k = this.frozen || this.reducedMotion ? 1 : 1 - Math.exp(-GLIDE_RATE * Math.max(0, dt));
+                this.setRaw(this.rawX + (rest.x - this.rawX) * k, this.rawY + (rest.y - this.rawY) * k);
+            }
+        }
+        if (!this.canvasActive) this.placeElement(this.rawX, this.rawY);
+    }
+
+    /** Short-lived loop after a release, until the spiral is back on its rest point. */
     private ensureRestLoop(): void {
         if (!this.touchMode || this.restRafId !== 0 || typeof requestAnimationFrame === 'undefined') return;
-        const tick = () => {
+        let last = performance.now();
+        const tick = (now: number) => {
             this.restRafId = 0;
-            if (!this.touchMode || !this.isHome || !this.el) return;
+            if (!this.touchMode || !this.isHome || document.hidden) return;
+            // Real elapsed time (not a 1/20 s clamp) keeps the glide on schedule on slow devices
+            const dt = Math.min(0.25, Math.max(0, (now - last) * 0.001));
+            last = now;
+            this.syncToRest(dt);
             const rest = this.restProvider?.();
-            if (rest) {
-                // A resting body is drawn at sphere size (BASE_CURSOR_PX is 38 px), with perspective
-                this.bodyScale = 1.45 * rest.scale;
-                const settled = performance.now() - this.releasedAtMs > 1200;
-                if (!this.touching && settled && !this.canvasActive) {
-                    const k = this.frozen ? 1 : 0.12;
-                    this.setRaw(this.rawX + (rest.x - this.rawX) * k, this.rawY + (rest.y - this.rawY) * k);
-                }
-                if (!this.canvasActive) this.placeElement(this.rawX, this.rawY);
+            const away = rest ? Math.hypot(rest.x - this.rawX, rest.y - this.rawY) : 0;
+            const waiting = (performance.now() - this.releasedAtMs) * 0.001 < GLIDE_DELAY_SEC;
+            if (!this.frozen && !this.touching && (waiting || away > 0.5)) {
+                this.restRafId = requestAnimationFrame(tick);
             }
-            if (!this.frozen && !document.hidden) this.restRafId = requestAnimationFrame(tick);
         };
         this.restRafId = requestAnimationFrame(tick);
     }
@@ -437,7 +459,10 @@ export class FibonacciCursor {
         const onDown = (e: PointerEvent) => {
             if (this.touchMode) {
                 markActivity();
-                if (!this.isHome) return;
+                if (!this.isHome || this.frozen) return;
+                // Only empty space picks the spiral up: a tap on a sphere or a control must stay visible
+                const target = e.target as Element | null;
+                if (target?.closest?.('a, button, input, summary, [role="tab"], [popover], .wave-node')) return;
                 this.touching = true;
                 this.setRaw(e.clientX, e.clientY);
                 if (!this.canvasActive) this.placeElement(e.clientX, e.clientY);
@@ -453,6 +478,7 @@ export class FibonacciCursor {
             if (this.touchMode && this.touching) {
                 this.touching = false;
                 this.releasedAtMs = performance.now();
+                this.ensureRestLoop();
             }
             el.classList.remove('is-pressing');
         };
@@ -472,7 +498,7 @@ export class FibonacciCursor {
         window.addEventListener('blur', onHide);
         document.addEventListener('mouseleave', onHide);
 
-        if (this.touchMode) this.ensureRestLoop();
+        if (this.touchMode) this.syncToRest(0);
 
         this.silenceWatchTimer = window.setInterval(() => {
             if (this.frozen) return;

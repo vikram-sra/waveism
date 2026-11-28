@@ -355,6 +355,9 @@ export class ScaleAtlasHome {
 
         const onResize = () => {
             this.updateObstacles();
+            if (window.matchMedia?.('(pointer: fine)').matches !== true) {
+                this.motion.setSpiralRestBody(sphereSizeFor(window.innerWidth, window.innerHeight));
+            }
             this.renderNodes();
         };
 
@@ -482,11 +485,15 @@ export class ScaleAtlasHome {
 
         const camBasis = this.extractCameraBasis();
         const gravity = this.waveScene.getGravityState();
+        const cursor = this.getCursor();
         const outputs = this.motion.step(dt, this.localTime, camBasis, gravity, {
             progress: dolly.dollyProgress,
             ndcX: dolly.ndcX,
             ndcY: dolly.ndcY,
         });
+
+        // Touch screens: the spiral body follows its place in the atlas as the atlas moves
+        cursor?.syncToRest(dt);
 
         const liveCoords: Array<{ id: string; x: number; y: number; scale: number; lock: number; color: string }> = [];
 

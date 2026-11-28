@@ -74,7 +74,7 @@ Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MOD
 **Shell & UX**
 - Pointer and touch share one bounded state machine; clamp pitch on both.
 - Respect `prefers-reduced-motion`; keep `viewport-fit=cover` safe areas.
-- `?freeze` (src/shell/freezeMode.ts) must stay deterministic: seeded `Math.random`, paused renderer, no cursor, no transitions. Never let the first paint wait on a view transition or a rendered frame.
+- `?freeze` (src/shell/freezeMode.ts) must stay deterministic: seeded `Math.random`, paused renderer, no transitions, no silence dolly. Mouse-pointer devices load no cursor; touch devices load the resting spiral body statically (placed from the atlas, never carried by taps). Wait for `.fib-cursor.is-visible` before snapshotting a touch context. Never let the first paint wait on a view transition or a rendered frame.
 - The pre-SPA `modules/*.html` and `components/` are retired (last present at tag `v2.0.0-rc1`); `run.mjs verify` fails if they reappear.
 - Ruler reference labels come from `src/ontology/scaleReferences.ts` (spec in `docs/specs/scale-references.md`); edit that data only through the spec workflow.
 - Home atlas: spheres are DOM nodes positioned from `Page1MotionSystem.step()`; the ruler/probe overlay comes from `getGuides()`. Scale-bound modules sit on the ruler by `scaleOrder`; labels that don't start with `10` are scale-free and orbit above.
