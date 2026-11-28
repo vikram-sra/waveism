@@ -189,6 +189,51 @@ export function drawSphereTotem(
     c.restore();
 }
 
+/** Clifford attractor x' = sin(a·y) + c·cos(a·x), y' = sin(b·x) + d·cos(b·y); |x| ≤ 2, |y| ≤ 1.7. */
+function drawCliffordCloud(c: CanvasRenderingContext2D, s: number, strokeWidth: number, u: number): void {
+    const ca = -1.4;
+    const cb = 1.6;
+    const cc = 1.0;
+    const cd = 0.7;
+    let cx = 0.1;
+    let cy = 0.1;
+    const k = (s * 0.92) / 2;
+    const dot = Math.max(0.45 * u, strokeWidth * 0.5);
+    const prevAlpha = c.globalAlpha;
+    c.globalAlpha = prevAlpha * 0.75;
+    for (let i = 0; i < 1600; i++) {
+        const nx = Math.sin(ca * cy) + cc * Math.cos(ca * cx);
+        const ny = Math.sin(cb * cx) + cd * Math.cos(cb * cy);
+        cx = nx;
+        cy = ny;
+        if (i < 20) continue; // skip the transient before the orbit settles on the attractor
+        c.fillRect(cx * k - dot / 2, cy * k - dot / 2, dot, dot);
+    }
+    c.globalAlpha = prevAlpha;
+}
+
+const chaosCache = new Map<string, { canvas: HTMLCanvasElement; half: number }>();
+
+function chaosCloud(color: string, s: number, strokeWidth: number, u: number): { canvas: HTMLCanvasElement; half: number } | null {
+    if (typeof document === 'undefined') return null;
+    const key = `${color}|${s.toFixed(2)}|${strokeWidth.toFixed(3)}`;
+    const hit = chaosCache.get(key);
+    if (hit) return hit;
+    const half = s * 1.1;
+    const res = 2; // bitmap px per CSS px (covers dpr ≤ 2 at the supersampled size)
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.ceil(half * 2 * res);
+    const cc = canvas.getContext('2d');
+    if (!cc) return null;
+    cc.setTransform(res, 0, 0, res, half * res, half * res);
+    cc.fillStyle = color;
+    drawCliffordCloud(cc, s, strokeWidth, u);
+    if (chaosCache.size > 8) chaosCache.clear();
+    const entry = { canvas, half };
+    chaosCache.set(key, entry);
+    return entry;
+}
+
 function renderOriginalSymbol(
     c: CanvasRenderingContext2D,
     id: string,
@@ -245,27 +290,17 @@ function renderOriginalSymbol(
         }
 
         case 'chaos': {
-            // Clifford attractor x' = sin(a·y) + c·cos(a·x), y' = sin(b·x) + d·cos(b·y), drawn as a
-            // point cloud (a polyline through it zig-zags into a blob). |x| ≤ 1+|c|, |y| ≤ 1+|d|.
-            const ca = -1.4 + Math.sin(t * 0.22) * 0.06;
-            const cb = 1.6;
-            const cc = 1.0;
-            const cd = 0.7;
-            let cx = 0.1;
-            let cy = 0.1;
-            const k = (s * 0.92) / 2;
-            const dot = Math.max(0.45 * u, strokeWidth * 0.5);
-            const prevAlpha = c.globalAlpha;
-            c.globalAlpha = prevAlpha * 0.75;
-            for (let i = 0; i < 1600; i++) {
-                const nx = Math.sin(ca * cy) + cc * Math.cos(ca * cx);
-                const ny = Math.sin(cb * cx) + cd * Math.cos(cb * cy);
-                cx = nx;
-                cy = ny;
-                if (i < 20) continue; // skip the transient before the orbit settles on the attractor
-                c.fillRect(cx * k - dot / 2, cy * k - dot / 2, dot, dot);
+            // Clifford attractor drawn as a point cloud, cached as a bitmap per colour/size and slowly
+            // rotated (recomputing ~1,600 points twice per redraw was the costliest sphere draw)
+            c.save();
+            c.rotate(t * 0.12);
+            const cached = chaosCloud(color, s, strokeWidth, u);
+            if (cached) {
+                c.drawImage(cached.canvas, -cached.half, -cached.half, cached.half * 2, cached.half * 2);
+            } else {
+                drawCliffordCloud(c, s, strokeWidth, u);
             }
-            c.globalAlpha = prevAlpha;
+            c.restore();
             break;
         }
 

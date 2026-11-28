@@ -116,17 +116,16 @@ for (const vp of VIEWPORTS) {
 
         test('the intro text does not cover any sphere', async ({ page }) => {
             await openHome(page);
-            const hero = await page.locator('#home-hero').evaluate((h) => {
-                // Union of the visible text lines (the section box itself can be wider than its text)
-                const rects = [...h.children]
-                    .filter((c) => getComputedStyle(c).display !== 'none')
-                    .map((c) => c.getBoundingClientRect());
-                return {
-                    l: Math.min(...rects.map((r) => r.left)),
-                    r: Math.max(...rects.map((r) => r.right)),
-                    t: Math.min(...rects.map((r) => r.top)),
-                    b: Math.max(...rects.map((r) => r.bottom)),
-                };
+            // Every rendered line of intro text (block boxes are wider than their text)
+            const lines = await page.locator('#home-hero').evaluate((h) => {
+                const out: Array<{ l: number; r: number; t: number; b: number }> = [];
+                for (const c of h.children) {
+                    if (getComputedStyle(c).display === 'none') continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(c);
+                    for (const r of range.getClientRects()) if (r.width > 0) out.push({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+                }
+                return out;
             });
             const nodes = await page.locator('.wave-node').evaluateAll((ns) =>
                 ns.map((n) => {
@@ -134,16 +133,61 @@ for (const vp of VIEWPORTS) {
                     return { id: (n as HTMLElement).dataset.moduleId, l: r.left, r: r.right, t: r.top, b: r.bottom };
                 }),
             );
+            expect(lines.length).toBeGreaterThan(0);
             for (const n of nodes) {
-                const overlap = hero.l < n.r && hero.r > n.l && hero.t < n.b && hero.b > n.t;
-                expect(overlap, `intro text covers ${n.id}`).toBe(false);
+                for (const L of lines) {
+                    const overlap = L.l < n.r && L.r > n.l && L.t < n.b && L.b > n.t;
+                    expect(overlap, `intro text covers ${n.id}`).toBe(false);
+                }
             }
+        });
+
+        test('each sphere is centred on its projected point, where its tether starts', async ({ page }) => {
+            await openHome(page);
+            const rows = await page.evaluate(() => {
+                const tethers = [...document.querySelectorAll('#space-nav-signals g > g > line')].map((l) => ({
+                    x: +l.getAttribute('x1')!,
+                    y: +l.getAttribute('y1')!,
+                }));
+                const orbs = [...document.querySelectorAll('.wave-node .sphere-orb')].map((o) => {
+                    const r = o.getBoundingClientRect();
+                    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+                });
+                return { tethers, orbs };
+            });
+            expect(rows.tethers.length).toBe(8);
+            for (const t of rows.tethers) {
+                const nearest = Math.min(...rows.orbs.map((o) => Math.hypot(o.x - t.x, o.y - t.y)));
+                expect(nearest, `tether start (${t.x}, ${t.y}) is off-centre`).toBeLessThan(1.5);
+            }
+        });
+
+        test('the ruler line never runs through a sphere label', async ({ page }) => {
+            await openHome(page);
+            const crossings = await page.evaluate(() => {
+                const d = document.querySelector('#space-nav-signals path.atlas-axis')!.getAttribute('d')!;
+                const pts = [...d.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+                const labels = [...document.querySelectorAll('.wave-node')].map((n) => {
+                    const r = n.querySelector('.wave-node-body')!.getBoundingClientRect();
+                    return { id: (n as HTMLElement).dataset.moduleId, l: r.left + 2, r: r.right - 2, t: r.top + 2, b: r.bottom - 2 };
+                });
+                const hits = new Set<string>();
+                for (let i = 0; i < pts.length - 1; i++) {
+                    for (let k = 0; k <= 8; k++) {
+                        const x = pts[i][0] + ((pts[i + 1][0] - pts[i][0]) * k) / 8;
+                        const y = pts[i][1] + ((pts[i + 1][1] - pts[i][1]) * k) / 8;
+                        for (const L of labels) if (x > L.l && x < L.r && y > L.t && y < L.b) hits.add(L.id!);
+                    }
+                }
+                return [...hits];
+            });
+            expect(crossings).toEqual([]);
         });
 
         test('ruler end labels never overlap a sphere or its label', async ({ page }) => {
             await openHome(page);
             const labels = await page.locator('#space-nav-signals .atlas-end, #space-nav-signals .atlas-end-sub').evaluateAll((els) =>
-                els.map((e) => {
+                els.filter((e) => e.textContent!.trim() !== '').map((e) => {
                     const r = e.getBoundingClientRect();
                     return { text: e.textContent, l: r.left, r: r.right, t: r.top, b: r.bottom };
                 }),
@@ -168,8 +212,10 @@ for (const vp of VIEWPORTS) {
             await openHome(page);
             const svg = page.locator('#space-nav-signals');
             await expect(svg.locator('path.atlas-axis')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+ L/);
-            await expect(svg.locator('.atlas-end')).toHaveText(['PLANCK', 'COSMIC WEB']);
-            await expect(svg.locator('.atlas-end-sub')).toHaveText(['10⁻³⁵ m', '10²⁵ m']);
+            // The top end is unnamed: the Cosmic Web sphere sits right there
+            await expect(svg.locator('.atlas-end')).toHaveText(['PLANCK', '']);
+            // Exponents are real superscripts set in the font's own digits (not U+207x glyphs)
+            await expect(svg.locator('.atlas-end-sub tspan')).toHaveText(['−35', '25']);
             expect(await svg.locator('.atlas-tick').count()).toBeGreaterThan(8);
             await expect(svg.locator(':scope > g:nth-of-type(2) > g')).toHaveCount(8);
         });
@@ -182,6 +228,58 @@ for (const vp of VIEWPORTS) {
         });
     });
 }
+
+test.describe('Home atlas in motion (not frozen)', () => {
+    // Unfrozen software-GL rendering is slow under parallel load; these run one at a time with room
+    test.describe.configure({ mode: 'serial', timeout: 120_000 });
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[3], VIEWPORTS[4]]) {
+        test(`labels stay clear while the atlas moves @ ${vp.name}`, async ({ page }) => {
+            await page.setViewportSize({ width: vp.width, height: vp.height });
+            await page.goto('/');
+            await expect(page.locator('.wave-node')).toHaveCount(12);
+            const bad: string[] = [];
+            // Keep the pointer moving (so the silence spiral never starts) and sample the layout
+            for (let k = 0; k < 12; k++) {
+                const x = vp.width * (0.15 + 0.7 * ((k * 0.37) % 1));
+                const y = vp.height * (0.2 + 0.6 * ((k * 0.61) % 1));
+                await page.mouse.move(x, y);
+                await page.waitForTimeout(300);
+                const found = await page.evaluate(() => {
+                    const out: string[] = [];
+                    const nodes = [...document.querySelectorAll('.wave-node')].map((n) => {
+                        const o = n.querySelector('.sphere-orb')!.getBoundingClientRect();
+                        const b = n.querySelector('.wave-node-body')!.getBoundingClientRect();
+                        return { id: (n as HTMLElement).dataset.moduleId!, cx: o.x + o.width / 2, cy: o.y + o.height / 2, r: o.width / 2, b };
+                    });
+                    for (const a of nodes)
+                        for (const o of nodes) {
+                            if (a.id === o.id) continue;
+                            const px = Math.max(a.b.left, Math.min(o.cx, a.b.right));
+                            const py = Math.max(a.b.top, Math.min(o.cy, a.b.bottom));
+                            if (Math.hypot(px - o.cx, py - o.cy) < o.r - 2) out.push(`${a.id} label under ${o.id}`);
+                        }
+                    for (const e of document.querySelectorAll('#space-nav-signals .atlas-end, #space-nav-signals .atlas-end-sub')) {
+                        if (!e.textContent!.trim()) continue;
+                        const r = e.getBoundingClientRect();
+                        for (const n of nodes)
+                            if (r.left < n.b.right && r.right > n.b.left && r.top < n.b.bottom && r.bottom > n.b.top)
+                                out.push(`${e.textContent} on ${n.id} label`);
+                    }
+                    return out;
+                });
+                bad.push(...found.map((f) => `t${k}: ${f}`));
+            }
+            // Brief transients while a sphere glides past are tolerated; persistent overlap is not
+            const counts = new Map<string, number>();
+            for (const b of bad) {
+                const key = b.replace(/^t\d+: /, '');
+                counts.set(key, (counts.get(key) ?? 0) + 1);
+            }
+            const persistent = [...counts].filter(([, n]) => n > 2).map(([k, n]) => `${k} (${n}/12 samples)`);
+            expect(persistent).toEqual([]);
+        });
+    }
+});
 
 test.describe('Home atlas behaviour', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
@@ -231,7 +329,8 @@ test.describe('Home atlas behaviour', () => {
         await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5 + 2);
         await page.mouse.move(box.x + box.width * 0.5 + 3, box.y + box.height * 0.5 + 3);
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        await expect(page.locator('.atlas-probe-label')).toHaveText(/^10[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+ m$/);
+        await expect(page.locator('.atlas-probe-label')).toHaveText(/^10−?\d+ m$/);
+        await expect(page.locator('.atlas-probe-label tspan')).toHaveCount(1);
     });
 });
 

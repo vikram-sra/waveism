@@ -249,12 +249,13 @@ body {
 }
 
 .wave-field-stage {
+    /* No `contain: layout` here: it would make this box (48 px below the top bar) the containing
+       block of the position:fixed sphere nodes, shifting every node away from where the layout
+       model and the ruler overlay (both in viewport coordinates) put it */
     position: relative;
     flex: 1;
     min-height: 0;
     pointer-events: none;
-    overflow: hidden;
-    contain: layout style;
 }
 
 .wave-node {
@@ -277,6 +278,8 @@ body {
     white-space: nowrap;
     backface-visibility: hidden;
     will-change: transform, opacity;
+    /* Transforms anchor the sphere centre (not the node box) at the projected point */
+    transform-origin: 0 0;
 }
 
 /* The glass body, icon and highlight are drawn in the canvas; CSS adds only the outer glow */
@@ -318,6 +321,12 @@ body {
         0 calc(12px * var(--k)) calc(28px * var(--k)) rgba(0, 0, 0, 0.55);
 }
 
+.wave-node:focus-visible {
+    /* The node is drawn at --k× and scaled down, so scale the ring up to stay ~2 px on screen */
+    outline-width: calc(2px * var(--k));
+    outline-offset: calc(2px * var(--k));
+}
+
 .wave-node-body {
     display: flex;
     flex-direction: column;
@@ -335,6 +344,13 @@ body {
     letter-spacing: 0.12em;
     line-height: 1.15;
     color: rgba(241, 245, 249, 0.94);
+}
+
+.wave-node-scale sup {
+    font-size: 0.74em;
+    line-height: 0;
+    vertical-align: 0.42em;
+    letter-spacing: 0.02em;
 }
 
 .wave-node-scale {
