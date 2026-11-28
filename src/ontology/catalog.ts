@@ -64,8 +64,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Kennard–Heisenberg Inequality',
         accentHex: '#f472b6',
         baseFreqHz: 110,
-        legacyHref: 'modules/uncertainty.html',
-        ported: true,
         summary: 'Conjugate Fourier variables cannot simultaneously sharpen; narrowing Δx inevitably widens Δp.',
         symbols: [
             { symbol: 'Δx', name: 'Position Uncertainty', meaning: 'Standard deviation of spatial localization', unit: 'm' },
@@ -86,8 +84,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Time-Dependent Schrödinger Equation',
         accentHex: '#22d3ee',
         baseFreqHz: 146.83,
-        legacyHref: 'modules/quantum.html',
-        ported: true,
         summary: 'Complex probability amplitudes interfere constructively, quantize atomic orbitals, and tunnel through finite barriers.',
         symbols: [
             { symbol: 'ψ', name: 'Wavefunction', meaning: 'Complex probability amplitude over configuration space' },
@@ -108,8 +104,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Linear Wave Equation',
         accentHex: '#38bdf8',
         baseFreqHz: 174.61,
-        legacyHref: 'modules/resonance.html',
-        ported: true,
         summary: 'Boundary conditions select discrete eigenfrequencies where constructive interference sustains stationary nodal geometry.',
         symbols: [
             { symbol: 'ψ', name: 'Field Amplitude', meaning: 'Scalar displacement or perturbation amplitude' },
@@ -130,8 +124,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Directed Epistemic Manifold',
         accentHex: '#e879f9',
         baseFreqHz: 196.0,
-        legacyHref: 'modules/wave_theory.html',
-        ported: true,
         summary: 'Interactive causal ontology mapping physical laws across domains alongside speculative Waveism metaphors.',
         symbols: [
             { symbol: 'V', name: 'Concept Vertices', meaning: 'Physical phenomena and theoretical models' },
@@ -152,8 +144,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'The Lorenz Dynamical System',
         accentHex: '#c084fc',
         baseFreqHz: 220.0,
-        legacyHref: 'modules/chaos.html',
-        ported: true,
         summary: 'Deterministic non-linear ODEs whose trajectories diverge exponentially while remaining confined to strange attractors.',
         symbols: [
             { symbol: 'σ', name: 'Prandtl Ratio', meaning: 'Momentum vs. thermal diffusivity (canonical σ = 10)' },
@@ -174,8 +164,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: "Landauer's Erasure Limit",
         accentHex: '#fb923c',
         baseFreqHz: 246.94,
-        legacyHref: 'modules/arrow.html',
-        ported: true,
         summary: 'Time-symmetric microdynamics still drift toward overwhelming phase-space volume, and erasing information costs k_B ln 2 entropy.',
         symbols: [
             { symbol: 'ΔS', name: 'Entropy Production', meaning: 'Minimum thermodynamic entropy dissipated on bit reset', unit: 'J/K' },
@@ -196,8 +184,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Minkowski Spacetime Interval',
         accentHex: '#34d399',
         baseFreqHz: 261.63,
-        legacyHref: 'modules/fabric.html',
-        ported: true,
         summary: 'Moving observers tilt their plane of simultaneity in 4D spacetime while preserving the invariant spacetime interval ds².',
         symbols: [
             { symbol: 'ds²', name: 'Spacetime Interval', meaning: 'Lorentz-invariant separation between events', unit: 'm²' },
@@ -218,8 +204,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Schwarzschild Spacetime Metric',
         accentHex: '#f59e0b',
         baseFreqHz: 293.66,
-        legacyHref: 'modules/blackhole.html',
-        ported: true,
         summary: 'Extreme spacetime curvature bends null geodesics into photon rings and redshifts escaping disk radiation.',
         symbols: [
             { symbol: 'r_s', name: 'Schwarzschild Radius', meaning: 'Event horizon radius 2GM/c²', unit: 'm' },
@@ -240,8 +224,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Flamm / Morris–Thorne Embedding',
         accentHex: '#a78bfa',
         baseFreqHz: 329.63,
-        legacyHref: 'modules/wormhole.html',
-        ported: true,
         summary: 'Valid Einstein field equation geometries whose traversability requires exotic stress-energy violating the Null Energy Condition.',
         symbols: [
             { symbol: 'b₀', name: 'Throat Radius', meaning: 'Minimum radial aperture of the topological bridge', unit: 'm' },
@@ -261,8 +243,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Proper Time Integral',
         accentHex: '#60a5fa',
         baseFreqHz: 349.23,
-        legacyHref: 'modules/spacetime.html',
-        ported: true,
         summary: 'Clocks measure geometric arc length along timelike worldlines strictly bounded inside the causal light cone.',
         symbols: [
             { symbol: 'dτ', name: 'Proper Time', meaning: 'Time ticked by a clock riding along the worldline', unit: 's' },
@@ -283,8 +263,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'First Friedmann Equation (ΛCDM)',
         accentHex: '#818cf8',
         baseFreqHz: 392.0,
-        legacyHref: 'modules/expansion.html',
-        ported: true,
         summary: 'Space itself stretches everywhere with scale factor a(t), redshifting photons as dark energy Λ accelerates expansion.',
         symbols: [
             { symbol: 'H', name: 'Hubble Parameter', meaning: 'Fractional expansion rate ȧ/a', unit: 'km/s/Mpc' },
@@ -305,8 +283,6 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Density Contrast Field',
         accentHex: '#38bdf8',
         baseFreqHz: 440.0,
-        legacyHref: 'modules/cosmic.html',
-        ported: true,
         summary: 'Primordial quantum fluctuations amplified by gravity collapse into cosmic sheets, filaments, and deep voids.',
         symbols: [
             { symbol: 'δ', name: 'Density Contrast', meaning: 'Fractional overdensity relative to cosmic mean' },

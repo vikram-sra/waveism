@@ -36,24 +36,11 @@ In Netlify dashboard:
 - Update DNS records as instructed
 - Netlify provides free HTTPS via Let's Encrypt
 
-## 🔒 About Showing HTML Files
+## 🔒 Routing & Public Files
 
-**Your current structure is PERFECT for Netlify!**
-
-✅ **Why all HTML files at root is good:**
-- Netlify serves them as clean URLs (`waveism.app/quantum` instead of `waveism.app/quantum.html`)
-- Fast navigation, no server-side routing needed
-- Perfect for PWA architecture
-
-✅ **Security concerns?**
-- None! You have no backend, no secrets, no user data
-- All code is client-side and meant to be public
-- Users can view source anyway (it's the web!)
-
-✅ **Want to hide something?**
-- Add a `_private/` folder - Netlify ignores folders starting with `_`
-- Use `.gitignore` to prevent committing sensitive files
-- But again, there's nothing sensitive here!
+- The site is a single-page app: `npm run build` writes `dist/`, which Netlify publishes.
+- Every module has a clean URL (`/modules/quantum`) and a bookmark-compatible `/modules/quantum.html`; both are prerendered shells with their own title, description and canonical link.
+- There is no backend, no secrets and no user data; all code is client-side and meant to be public.
 
 ## 📦 File Structure (Production Ready)
 
@@ -62,14 +49,12 @@ waveism/
 ├── .gitignore           # ✅ Ignores system files
 ├── LICENSE              # ✅ MIT License
 ├── README.md            # ✅ Enhanced with badges
-├── CONTRIBUTING.md      # ✅ Contribution guide
-├── SECURITY.md          # ✅ Security policy
+├── DOCS_CONTRIBUTING.md # ✅ Contribution guide
+├── AGENTS.md            # ✅ Brief for AI coding agents
 ├── netlify.toml         # ✅ Deployment config
-├── index.html           # Main landing page
-├── quantum.html         # Individual pages
-├── arrow.html           # (all public, as intended)
-├── ...
-├── components/          # Shared CSS/JS
+├── index.html           # SPA entry
+├── src/                 # TypeScript app (engine, scenes, physics, shell)
+├── tests/               # Vitest suites
 ├── assets/              # Images
 └── icons/               # PWA icons
 ```
@@ -79,8 +64,8 @@ waveism/
 Your project is now **100% ready for open source release on Netlify!**
 
 **What happens when you deploy:**
-1. Users visit `waveism.app` → See your main reel
-2. Users click concepts → Navigate to `quantum.html`, etc.
+1. Users visit the site → See the 3D scale atlas home screen
+2. Users pick a sphere → The module opens at `/modules/<id>` without a page reload
 3. Works offline (PWA)
 4. All files are public (expected and fine)
 5. Fast CDN delivery worldwide

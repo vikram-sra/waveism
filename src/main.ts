@@ -96,7 +96,9 @@ function bootstrap(): void {
         const entry = SCENE_REGISTRY[moduleId];
         const meta = getModuleById(moduleId);
         if (!entry || !meta) {
-            window.location.href = meta ? `/${meta.legacyHref}` : '/';
+            // Unknown module: show Home without leaving a dead entry in history
+            window.history.replaceState({ route: 'home' }, '', '/');
+            mountHome(false);
             return;
         }
 

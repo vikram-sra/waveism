@@ -51,8 +51,6 @@ export interface ModuleMeta {
     equationLabel: string;
     accentHex: string;
     baseFreqHz: number;
-    legacyHref: string;
-    ported: boolean;
     summary: string;
     symbols: EquationSymbol[];
 }

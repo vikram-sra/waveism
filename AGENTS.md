@@ -12,7 +12,7 @@ This file is the shared brief for every coding agent (Claude Code, Gemini CLI, A
 | Typecheck | `npm run typecheck` |
 | Unit / physics tests | `npm test` (Vitest, Node — no browser) |
 | Production build | `npm run build` (tsc → vite build → prerender SEO shells) |
-| Full release gate | `npm run verify` (typecheck + tests + build + budgets + legacy audit + agent sync check) |
+| Full release gate | `npm run verify` (typecheck + tests + build + budgets + `run.mjs` source guards + agent sync check) |
 | Regenerate agent wrappers | `npm run agents:sync` |
 
 Never report work as done without `npm run typecheck && npm test` passing; for anything that touches the bundle, also `npm run build && node scripts/verify-budgets.mjs`.
@@ -33,14 +33,14 @@ src/shell/                      ScaleAtlasHome + motionSystem (home), ModuleShel
                                 FibonacciCursor (silence spiral), sphereTotems, shell.css
 tests/phaseN.test.ts            physics conservation, lifecycle fuzzers, VRAM swap stress, budgets
 scripts/                        verify-budgets.mjs, prerender-routes.mjs, sync-agents.mjs
-modules/, components/           LEGACY pre-SPA pages, still copied into dist/ — do not extend
+run.mjs                         CLI: dev / serve dist / source guards (`verify`) / list routes
 ```
 
 ### SceneModule contract (`src/engine/types.ts`)
 
 `mount(ctx)` → `update(realDt, elapsed)` → `dispose()`, plus `isSettled()` and optional `getModes/setMode/setParam/setTimeScale/reset/getTelemetry/onPointerTap/onPointerHover`. Each mode is a `ModeSpec` (`src/ontology/types.ts`) with `epistemicTier`, `equationKey`, `slider` bounds, `caveat`, `waveismBridge`, `sources`.
 
-Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MODULE_CATALOG`, `equations.source.json`, `vite.config.ts` `PORTED_MODULES`, `scripts/verify-budgets.mjs` `ALL_SLUGS`, `scripts/prerender-routes.mjs`, and tests.
+Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MODULE_CATALOG`, `equations.source.json`, `vite.config.ts` `PORTED_MODULES`, `scripts/verify-budgets.mjs` `ALL_SLUGS`, `scripts/prerender-routes.mjs`, and tests (`tests/phase5.test.ts` *3D Scale Atlas Home Layout* covers ruler order and overlap).
 
 ## Invariants (hard rules — distilled from real bugs)
 
@@ -71,6 +71,7 @@ Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MOD
 **Shell & UX**
 - Pointer and touch share one bounded state machine; clamp pitch on both.
 - Respect `prefers-reduced-motion`; keep `viewport-fit=cover` safe areas.
+- The pre-SPA `modules/*.html` and `components/` are retired (last present at tag `v2.0.0-rc1`); `run.mjs verify` fails if they reappear.
 - Home atlas: spheres are DOM nodes positioned from `Page1MotionSystem.step()`; the ruler/probe overlay comes from `getGuides()`. Scale-bound modules sit on the ruler by `scaleOrder`; labels that don't start with `10` are scale-free and orbit above.
 
 **Build & security**

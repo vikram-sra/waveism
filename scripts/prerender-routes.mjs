@@ -192,9 +192,7 @@ function emitCrawlMetadata() {
 
     const urls = [
         `${BASE_URL}/`,
-        ...ALL_MODULE_SLUGS.map((slug) =>
-            PORTED_MODULES.has(slug) ? `${BASE_URL}/modules/${slug}` : `${BASE_URL}/modules/${slug}.html`,
-        ),
+        ...ALL_MODULE_SLUGS.map((slug) => `${BASE_URL}/modules/${slug}`),
     ];
     const today = new Date().toISOString().slice(0, 10);
     const sitemap = [
@@ -214,5 +212,5 @@ emitPortedSpaShells();
 verifyPortedSpaShells();
 emitCrawlMetadata();
 console.log(
-    `Prerender/SEO check complete: ${PORTED_MODULES.size} ported SPA shells + ${ALL_MODULE_SLUGS.length + 1} sitemap URLs`,
+    `Prerender/SEO check complete: ${PORTED_MODULES.size} module SPA shells + ${ALL_MODULE_SLUGS.length + 1} sitemap URLs`,
 );
