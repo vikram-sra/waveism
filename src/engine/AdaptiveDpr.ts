@@ -2,6 +2,8 @@
 const TARGET_FRAME_MS = 16.7;
 /** Frames to wait after a DPR change before judging the new resolution. */
 const COOLDOWN_FRAMES = 120;
+/** Steady frames at vsync (~10 s at 60 Hz) before probing one step back up. */
+const VSYNC_PROBE_FRAMES = 600;
 
 export interface AdaptiveDprOptions {
     minDpr?: number;
@@ -88,7 +90,10 @@ export class AdaptiveDprController {
             return this.currentDpr;
         }
 
-        if (this.emaMs > this.slowThresholdMs) {
+        // A drop needs *sustained* slow frames: the raw frame and the average both over budget, every
+        // frame of the streak. A brief hitch (e.g. a shader compiling on scene mount) never triggers it.
+        const slowFrame = frameMs > this.slowThresholdMs && this.emaMs > this.slowThresholdMs;
+        if (slowFrame) {
             this.slowStreak++;
             this.fastStreak = 0;
             if (this.slowStreak >= this.downFrames && this.currentDpr > this.minDpr) {
@@ -100,22 +105,29 @@ export class AdaptiveDprController {
                 this.emaMs = TARGET_FRAME_MS;
                 this.cooldown = COOLDOWN_FRAMES;
             }
-        } else if (this.emaMs < this.fastThresholdMs) {
+            return this.currentDpr;
+        }
+        this.slowStreak = 0;
+
+        const ceiling = Math.min(this.nativeDpr, this.ceilingDpr);
+        const up = this.currentDpr + 0.25;
+        const fast = this.emaMs < this.fastThresholdMs;
+        // On a 60 Hz screen rAF deltas are pinned to vsync, so spare headroom is invisible. A long,
+        // steady run at vsync earns one probe step up (the ceiling stops it repeating if it fails).
+        const atVsync = !fast && this.emaMs < TARGET_FRAME_MS * 1.1;
+        if (fast || atVsync) {
             this.fastStreak++;
-            this.slowStreak = 0;
-            const ceiling = Math.min(this.nativeDpr, this.ceilingDpr);
-            const up = this.currentDpr + 0.25;
             // Predict the frame time at the higher resolution (cost ∝ pixels ∝ DPR²) and only step up
             // with clear headroom, so a step up is never immediately undone by a step down
-            const predictedMs = this.emaMs * (up / this.currentDpr) ** 2;
-            if (this.fastStreak >= this.upFrames && up <= ceiling + 1e-9 && predictedMs < TARGET_FRAME_MS * 0.8) {
+            const predictedOk = fast && this.emaMs * (up / this.currentDpr) ** 2 < TARGET_FRAME_MS * 0.8;
+            const vsyncProbe = atVsync && this.fastStreak >= VSYNC_PROBE_FRAMES;
+            if (this.fastStreak >= this.upFrames && up <= ceiling + 1e-9 && (predictedOk || vsyncProbe)) {
                 this.currentDpr = Math.round(up * 8) / 8;
                 this.fastStreak = 0;
                 this.cooldown = COOLDOWN_FRAMES;
             }
-        } else {
-            if (this.slowStreak > 0) this.slowStreak--;
-            if (this.fastStreak > 0) this.fastStreak--;
+        } else if (this.fastStreak > 0) {
+            this.fastStreak--;
         }
 
         return this.currentDpr;

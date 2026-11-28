@@ -80,6 +80,21 @@ describe('Phase 5 AdaptiveDprController', () => {
         expect(recovered).toBeLessThan(2.5);
     });
 
+    it('ignores a brief hitch, and recovers after a genuine drop on a vsync-locked 60 Hz screen', () => {
+        const ctrl = new AdaptiveDprController(2, { maxDpr: 2 });
+        // Shader-compile style hitch, then steady vsync frames: no drop at all
+        for (const ms of [150, 150, 150]) ctrl.recordFrame(ms);
+        for (let i = 0; i < 2000; i++) ctrl.recordFrame(16.67);
+        expect(ctrl.getCurrentDpr()).toBe(2);
+
+        // A genuinely slow stretch drops once; ~10 s steady at vsync later earns a step back up
+        for (let i = 0; i < 120; i++) ctrl.recordFrame(32);
+        const dropped = ctrl.getCurrentDpr();
+        expect(dropped).toBeLessThan(2);
+        for (let i = 0; i < 900; i++) ctrl.recordFrame(16.67);
+        expect(ctrl.getCurrentDpr()).toBeGreaterThan(dropped);
+    });
+
     it('drops in one decisive step and never oscillates between resolutions', () => {
         const ctrl = new AdaptiveDprController(2);
         const changes: number[] = [];

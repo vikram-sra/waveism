@@ -225,6 +225,7 @@ export class RendererSingleton {
     };
 
     dispose(): void {
+        window.clearTimeout(this.resizeTimer);
         if (this.rafId !== 0) cancelAnimationFrame(this.rafId);
         this.currentScene?.dispose();
         this.starfield.dispose();

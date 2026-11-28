@@ -460,6 +460,17 @@ export class FibonacciCursor {
             el.classList.remove('is-visible', 'is-pressing', 'is-interactive');
         };
 
+        // Keep a dropped spiral on screen when the phone rotates or the viewport shrinks
+        const onViewportResize = () => {
+            if (!this.touchMode || !this.moved) return;
+            const vw = Math.max(1, window.innerWidth);
+            const vh = Math.max(1, window.innerHeight);
+            this.setRaw(Math.min(vw - 24, Math.max(24, this.rawX)), Math.min(vh - 24, Math.max(72, this.rawY)));
+            if (!this.canvasActive) this.placeElement(this.rawX, this.rawY);
+        };
+        window.addEventListener('resize', onViewportResize);
+        this.cleanups.push(() => window.removeEventListener('resize', onViewportResize));
+
         window.addEventListener('pointermove', onMove, { passive: true });
         window.addEventListener('pointerdown', onDown, { passive: true });
         window.addEventListener('pointerup', onUp, { passive: true });
