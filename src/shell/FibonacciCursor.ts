@@ -344,7 +344,7 @@ export class FibonacciCursor {
             el.classList.add('is-visible');
 
             const target = e.target as Element | null;
-            const interactive = Boolean(target?.closest('a, button, input, summary, [role="tab"]'));
+            const interactive = Boolean(target?.closest?.('a, button, input, summary, [role="tab"]'));
             el.classList.toggle('is-interactive', interactive);
         };
 

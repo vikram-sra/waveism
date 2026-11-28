@@ -413,6 +413,14 @@ body {
     text-overflow: ellipsis;
 }
 
+.wave-whisper-tap {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
 .wave-whisper-eq {
     font-size: 0.85rem;
     color: var(--text-primary);
@@ -530,6 +538,19 @@ body {
     fill: rgba(3, 8, 18, 0.9);
     stroke: #00ddff;
     stroke-width: 1.4;
+}
+
+.atlas-probe-ref {
+    fill: rgba(203, 213, 225, 0.82);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    paint-order: stroke;
+    stroke: rgba(3, 8, 18, 0.9);
+    stroke-width: 4px;
+}
+
+.atlas-probe-ref.is-open-question {
+    fill: var(--tier-open);
 }
 
 .atlas-probe-label {

@@ -1,6 +1,6 @@
 # Waveism — Agent Guide
 
-Interactive 3D physics atlas: 12 real-time simulations ordered by physical scale, from the Planck length (10⁻³⁵ m) to the cosmic web (10²⁶ m). Vite 6 + strict TypeScript + Three.js r172 (WebGL2), no UI framework. Live at `waveism.duar.one` (Netlify, publishes `dist/`).
+Interactive 3D physics atlas: 12 real-time simulations ordered by physical scale, from the Planck length (10⁻³⁵ m) to the cosmic web (10²³–10²⁵ m). Vite 6 + strict TypeScript + Three.js r172 (WebGL2), no UI framework. Live at `waveism.duar.one` (Netlify, publishes `dist/`).
 
 This file is the shared brief for every coding agent (Claude Code, Gemini CLI, Antigravity, Codex…). Specialist agents live in [`agents/`](agents/).
 
@@ -72,6 +72,7 @@ Adding a module touches: `src/scenes/<id>/` (scene + modes), `registry.ts`, `MOD
 - Pointer and touch share one bounded state machine; clamp pitch on both.
 - Respect `prefers-reduced-motion`; keep `viewport-fit=cover` safe areas.
 - The pre-SPA `modules/*.html` and `components/` are retired (last present at tag `v2.0.0-rc1`); `run.mjs verify` fails if they reappear.
+- Ruler reference labels come from `src/ontology/scaleReferences.ts` (spec in `docs/specs/scale-references.md`); edit that data only through the spec workflow.
 - Home atlas: spheres are DOM nodes positioned from `Page1MotionSystem.step()`; the ruler/probe overlay comes from `getGuides()`. Scale-bound modules sit on the ruler by `scaleOrder`; labels that don't start with `10` are scale-free and orbit above.
 
 **Build & security**

@@ -4,6 +4,7 @@ import type { RendererSingleton } from '../engine/RendererSingleton';
 import { EPISTEMIC_META, MODULE_CATALOG, getEquationMathML } from '../ontology/catalog';
 import type { WaveManifoldScene } from '../scenes/home/WaveManifoldScene';
 import type { FibonacciCursor } from './FibonacciCursor';
+import { nearestScaleReference, type ScaleReference } from '../ontology/scaleReferences';
 import { Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
 import { drawSphereTotem } from './sphereTotems';
 
@@ -18,6 +19,8 @@ interface SphereDomEntry {
     el: HTMLAnchorElement;
     ctx2d: CanvasRenderingContext2D | null;
     logicalSize: number;
+    lastPhase: number;
+    lastLock: number;
 }
 
 function wireNativePopoverFallback(trigger: HTMLButtonElement, target: HTMLElement): () => void {
@@ -73,6 +76,48 @@ export function buildScaleInfo(): Map<string, ScaleInfo> {
     );
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+interface GuideDom {
+    root: SVGSVGElement;
+    glow: SVGElement;
+    axis: SVGElement;
+    ticks: SVGElement;
+    tethers: SVGElement;
+    endDots: SVGElement[];
+    endText: Array<{ name: SVGElement; value: SVGElement }>;
+    freeLabel: SVGElement;
+    probe: SVGElement;
+    probeTether: SVGElement;
+    probeFoot: SVGElement;
+    probeLabel: SVGElement;
+    probeRef: SVGElement;
+}
+
+function svgEl(parent: Element, tag: string, cls?: string): SVGElement {
+    const el = document.createElementNS(SVG_NS, tag) as SVGElement;
+    if (cls) el.setAttribute('class', cls);
+    parent.appendChild(el);
+    return el;
+}
+
+function setAttrs(el: Element, attrs: Record<string, string>): void {
+    for (const k in attrs) {
+        if (el.getAttribute(k) !== attrs[k]) el.setAttribute(k, attrs[k]);
+    }
+}
+
+function setText(el: Element, text: string): void {
+    if (el.textContent !== text) el.textContent = text;
+}
+
+/** Grow or shrink a group's children to exactly n, reusing existing nodes. */
+function pool(group: Element, n: number, make: () => SVGElement): SVGElement[] {
+    while (group.childElementCount < n) make();
+    while (group.childElementCount > n) group.lastElementChild!.remove();
+    return Array.from(group.children) as SVGElement[];
+}
+
 /** How long the intro title stays on screen before fading away. */
 const HERO_VISIBLE_MS = 6000;
 
@@ -88,6 +133,11 @@ export class ScaleAtlasHome {
     private readonly camUp = new THREE.Vector3();
     private readonly camBack = new THREE.Vector3();
 
+    /** Sphere under the mouse or keyboard focus: the atlas holds still so it is easy to hit. */
+    private holdId: string | null = null;
+    /** Touch: first tap previews a sphere, a second tap on the same sphere opens it. */
+    private armedId: string | null = null;
+    private lastPointerType = 'mouse';
     private motionRafId = 0;
     private reducedMotion = false;
     private lastTickMs = 0;
@@ -99,7 +149,7 @@ export class ScaleAtlasHome {
         private readonly audio: WaveAudioEngine,
         private readonly waveScene: WaveManifoldScene,
         private readonly handlers: HomeShellHandlers,
-        private readonly cursor?: FibonacciCursor,
+        private readonly getCursor: () => FibonacciCursor | null = () => null,
     ) {}
 
     mount(): void {
@@ -155,7 +205,7 @@ export class ScaleAtlasHome {
             <section class="home-hero" id="home-hero" aria-labelledby="home-heading">
                 <p class="home-hero-kicker">Interactive physics atlas</p>
                 <h1 id="home-heading" class="home-hero-title" tabindex="-1">From the Planck length <br>to the cosmic web</h1>
-                <p class="home-hero-lede">${MODULE_CATALOG.length} real-time 3D simulations, ordered by physical scale across 61 orders of magnitude. Scale-free ideas orbit above the ruler.</p>
+                <p class="home-hero-lede">${MODULE_CATALOG.length} real-time 3D simulations, ordered by physical scale across 60 orders of magnitude. Scale-free ideas orbit above the ruler.</p>
             </section>
 
             <svg class="space-nav-signals" id="space-nav-signals" aria-hidden="true"></svg>
@@ -230,6 +280,13 @@ export class ScaleAtlasHome {
             if (!e.relatedTarget) this.motion.clearPointer();
         };
 
+        // A tap anywhere but the armed sphere cancels its preview
+        const onDocPointerDown = (e: PointerEvent) => {
+            if (!this.armedId) return;
+            const node = (e.target as Element | null)?.closest?.('.wave-node') as HTMLElement | null;
+            if (node?.dataset.moduleId !== this.armedId) this.releaseHold();
+        };
+
         const onWheel = () => {
             if (this.renderer.isPaused()) this.stepAndRenderFrame(1 / 60);
         };
@@ -243,6 +300,7 @@ export class ScaleAtlasHome {
 
         window.addEventListener('pointermove', onPointerMove, { passive: true });
         document.addEventListener('pointerout', onPointerOut);
+        document.addEventListener('pointerdown', onDocPointerDown, true);
         window.addEventListener('wheel', onWheel, { passive: true });
         document.addEventListener('visibilitychange', onVisibility);
         window.addEventListener('resize', onResize);
@@ -250,6 +308,7 @@ export class ScaleAtlasHome {
         this.cleanups.push(
             () => window.removeEventListener('pointermove', onPointerMove),
             () => document.removeEventListener('pointerout', onPointerOut),
+            () => document.removeEventListener('pointerdown', onDocPointerDown, true),
             () => window.removeEventListener('wheel', onWheel),
             () => document.removeEventListener('visibilitychange', onVisibility),
             () => window.removeEventListener('resize', onResize),
@@ -312,7 +371,7 @@ export class ScaleAtlasHome {
 
         const dt = Math.min(0.05, Math.max(0.004, (now - this.lastTickMs) * 0.001));
         this.lastTickMs = now;
-        if (!this.reducedMotion) {
+        if (!this.reducedMotion && this.holdId === null) {
             this.localTime += dt;
         }
 
@@ -326,7 +385,7 @@ export class ScaleAtlasHome {
     };
 
     private stepAndRenderFrame(dt: number): void {
-        const dolly = this.cursor?.getDollyState() ?? { dollyProgress: 0, scale: 1, ndcX: 0, ndcY: 0 };
+        const dolly = this.getCursor()?.getDollyState() ?? { dollyProgress: 0, scale: 1, ndcX: 0, ndcY: 0 };
         const targetFov = 54 + dolly.dollyProgress * 22;
         if (Math.abs(this.renderer.camera.fov - targetFov) > 0.02) {
             this.renderer.camera.fov = targetFov;
@@ -384,8 +443,16 @@ export class ScaleAtlasHome {
             style.zIndex = String(out.zIndex);
             sp.el.classList.toggle('nav-locked', out.signalLock > 0.22 && !offscreen);
 
-            if (sp.ctx2d && !offscreen) {
+            // Redraw the 2D totem only when it visibly changed (~0.7° of spin or a lock change)
+            if (
+                sp.ctx2d &&
+                !offscreen &&
+                out.opacity > 0.01 &&
+                (Math.abs(out.spinPhase - sp.lastPhase) > 0.012 || Math.abs(out.signalLock - sp.lastLock) > 0.02)
+            ) {
                 drawSphereTotem(sp.ctx2d, sp.id, sp.accentHex, sp.logicalSize, out.spinPhase, out.signalLock);
+                sp.lastPhase = out.spinPhase;
+                sp.lastLock = out.signalLock;
             }
 
             liveCoords.push({
@@ -401,6 +468,50 @@ export class ScaleAtlasHome {
         this.renderScaleGuides(this.motion.getGuides(), camBasis.viewportW, camBasis.viewportH, liveCoords);
     }
 
+    /** Retained SVG nodes for the ruler overlay; built once, then only attributes change per frame. */
+    private guideDom: GuideDom | null = null;
+    /** Last reference shown under the probe read-out (hysteresis input). */
+    private lastScaleRef: ScaleReference | null = null;
+
+    private ensureGuideDom(svg: SVGSVGElement): GuideDom {
+        if (this.guideDom && this.guideDom.root === svg) return this.guideDom;
+        svg.replaceChildren();
+        const g = (cls?: string) => svgEl(svg, 'g', cls);
+        const glow = svgEl(svg, 'path', 'atlas-axis-glow');
+        const axis = svgEl(svg, 'path', 'atlas-axis');
+        const ticks = g();
+        const tethers = g();
+        const ends = g();
+        const endDots = [svgEl(ends, 'circle', 'atlas-end-dot'), svgEl(ends, 'circle', 'atlas-end-dot')];
+        const endText = [0, 1].map(() => ({ name: svgEl(ends, 'text', 'atlas-end'), value: svgEl(ends, 'text', 'atlas-end-sub') }));
+        endDots.forEach((d) => d.setAttribute('r', '3'));
+        const freeLabel = svgEl(svg, 'text', 'atlas-free-label');
+        freeLabel.setAttribute('text-anchor', 'middle');
+        freeLabel.textContent = 'SCALE-FREE · APPLIES AT EVERY SCALE';
+        const probe = g();
+        const probeTether = svgEl(probe, 'line', 'atlas-probe-tether');
+        const probeFoot = svgEl(probe, 'circle', 'atlas-probe-foot');
+        probeFoot.setAttribute('r', '5');
+        const probeLabel = svgEl(probe, 'text', 'atlas-probe-label');
+        const probeRef = svgEl(probe, 'text', 'atlas-probe-ref');
+        this.guideDom = {
+            root: svg,
+            glow,
+            axis,
+            ticks,
+            tethers,
+            endDots,
+            endText,
+            freeLabel,
+            probe,
+            probeTether,
+            probeFoot,
+            probeLabel,
+            probeRef,
+        };
+        return this.guideDom;
+    }
+
     private renderScaleGuides(
         guides: ScaleGuides | null,
         vw: number,
@@ -410,18 +521,20 @@ export class ScaleAtlasHome {
         const svg = this.root.querySelector<SVGSVGElement>('#space-nav-signals');
         if (!svg) return;
         if (!guides) {
-            if (svg.innerHTML !== '') svg.innerHTML = '';
+            svg.style.visibility = 'hidden';
             return;
         }
-
-        svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+        svg.style.visibility = '';
+        const dom = this.ensureGuideDom(svg);
+        const viewBox = `0 0 ${vw} ${vh}`;
+        if (svg.getAttribute('viewBox') !== viewBox) svg.setAttribute('viewBox', viewBox);
         const f = (n: number) => n.toFixed(1);
         const colorById = new Map(coords.map((c) => [c.id, c.color]));
-        const parts: string[] = [];
 
         // The ruler itself, projected through the same 3D frame as the spheres
         const d = guides.axis.map((p, i) => `${i === 0 ? 'M' : 'L'}${f(p.x)} ${f(p.y)}`).join(' ');
-        parts.push(`<path class="atlas-axis-glow" d="${d}" />`, `<path class="atlas-axis" d="${d}" />`);
+        dom.glow.setAttribute('d', d);
+        dom.axis.setAttribute('d', d);
 
         // Tick marks perpendicular to the local ruler direction
         const axisDir = (x: number, y: number) => {
@@ -439,76 +552,123 @@ export class ScaleAtlasHome {
             const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
             return { tx: (b.x - a.x) / len, ty: (b.y - a.y) / len };
         };
-        for (const t of guides.ticks) {
+        const tickEls = pool(dom.ticks, guides.ticks.length, () => svgEl(dom.ticks, 'line', 'atlas-tick'));
+        guides.ticks.forEach((t, i) => {
             const { tx, ty } = axisDir(t.x, t.y);
-            const nx = -ty;
-            const ny = tx;
             const len = t.major ? 7 : 3.5;
-            parts.push(
-                `<line class="atlas-tick${t.major ? ' major' : ''}" x1="${f(t.x - nx * len)}" y1="${f(t.y - ny * len)}" x2="${f(t.x + nx * len)}" y2="${f(t.y + ny * len)}" />`,
-            );
-        }
+            const el = tickEls[i];
+            el.classList.toggle('major', t.major);
+            setAttrs(el, { x1: f(t.x + ty * len), y1: f(t.y - tx * len), x2: f(t.x - ty * len), y2: f(t.y + tx * len) });
+        });
 
         // Tethers: each sphere pinned to its exact scale on the ruler
-        for (const t of guides.tethers) {
+        const tetherEls = pool(dom.tethers, guides.tethers.length, () => {
+            const grp = svgEl(dom.tethers, 'g');
+            const line = svgEl(grp, 'line');
+            setAttrs(line, { 'stroke-width': '1', 'stroke-dasharray': '2 4' });
+            const dot = svgEl(grp, 'circle');
+            dot.setAttribute('r', '2.6');
+            return grp;
+        });
+        guides.tethers.forEach((t, i) => {
+            const grp = tetherEls[i];
+            const line = grp.firstElementChild as SVGElement;
+            const dot = grp.lastElementChild as SVGElement;
             const color = colorById.get(t.id) ?? '#94a3b8';
-            const alpha = (0.22 + t.lock * 0.55).toFixed(3);
-            parts.push(
-                `<line x1="${f(t.from.x)}" y1="${f(t.from.y)}" x2="${f(t.to.x)}" y2="${f(t.to.y)}" stroke="${color}" stroke-opacity="${alpha}" stroke-width="1" stroke-dasharray="2 4" />`,
-                `<circle cx="${f(t.to.x)}" cy="${f(t.to.y)}" r="2.6" fill="${color}" fill-opacity="${(0.55 + t.lock * 0.45).toFixed(3)}" />`,
-            );
-        }
+            setAttrs(line, {
+                x1: f(t.from.x),
+                y1: f(t.from.y),
+                x2: f(t.to.x),
+                y2: f(t.to.y),
+                stroke: color,
+                'stroke-opacity': (0.22 + t.lock * 0.55).toFixed(3),
+            });
+            setAttrs(dot, { cx: f(t.to.x), cy: f(t.to.y), fill: color, 'fill-opacity': (0.55 + t.lock * 0.45).toFixed(3) });
+        });
 
         // Ruler end labels sit on the side opposite the end spheres
-        const startP = guides.axis[0];
-        const endP = guides.axis[guides.axis.length - 1];
-        const endLabel = (p: { x: number; y: number }, side: 1 | -1, name: string, exponent: number) => {
-            const value = `${formatPow10(exponent)} m`;
-            if (guides.vertical && p === startP) {
-                return `<text class="atlas-end" x="${f(p.x)}" y="${f(p.y + 20)}" text-anchor="middle">${name}</text><text class="atlas-end-sub" x="${f(p.x)}" y="${f(p.y + 32)}" text-anchor="middle">${value}</text>`;
+        const ends = [
+            { p: guides.axis[0], side: guides.startSide, name: 'PLANCK', exponent: guides.minExponent, isStart: true },
+            {
+                p: guides.axis[guides.axis.length - 1],
+                side: guides.endSide,
+                name: 'COSMIC WEB',
+                exponent: guides.maxExponent,
+                isStart: false,
+            },
+        ];
+        ends.forEach((end, i) => {
+            const { name, value } = dom.endText[i];
+            setAttrs(dom.endDots[i], { cx: f(end.p.x), cy: f(end.p.y) });
+            let x: number;
+            let y: number;
+            let anchor: string;
+            if (guides.vertical && end.isStart) {
+                x = end.p.x;
+                y = end.p.y + 20;
+                anchor = 'middle';
+            } else if (guides.vertical) {
+                x = end.p.x - end.side * 16;
+                y = end.p.y - 2;
+                anchor = end.side > 0 ? 'end' : 'start';
+            } else {
+                x = end.isStart ? end.p.x - 14 : end.p.x + 14;
+                y = end.side > 0 ? end.p.y + 22 : end.p.y - 18;
+                anchor = end.isStart ? 'end' : 'start';
             }
-            if (guides.vertical) {
-                const x = p.x - side * 16;
-                const anchor = side > 0 ? 'end' : 'start';
-                return `<text class="atlas-end" x="${f(x)}" y="${f(p.y - 2)}" text-anchor="${anchor}">${name}</text><text class="atlas-end-sub" x="${f(x)}" y="${f(p.y + 11)}" text-anchor="${anchor}">${value}</text>`;
-            }
-            const isStart = p === startP;
-            const x = isStart ? p.x - 14 : p.x + 14;
-            const anchor = isStart ? 'end' : 'start';
-            const y = side > 0 ? p.y + 22 : p.y - 18;
-            return `<text class="atlas-end" x="${f(x)}" y="${f(y)}" text-anchor="${anchor}">${name}</text><text class="atlas-end-sub" x="${f(x)}" y="${f(y + 12)}" text-anchor="${anchor}">${value}</text>`;
-        };
-        parts.push(
-            `<circle class="atlas-end-dot" cx="${f(startP.x)}" cy="${f(startP.y)}" r="3" />`,
-            `<circle class="atlas-end-dot" cx="${f(endP.x)}" cy="${f(endP.y)}" r="3" />`,
-            endLabel(startP, guides.startSide, 'PLANCK', guides.minExponent),
-            endLabel(endP, guides.endSide, 'COSMIC WEB', guides.maxExponent),
-        );
+            setText(name, end.name);
+            setText(value, `${formatPow10(end.exponent)} m`);
+            setAttrs(name, { x: f(x), y: f(y), 'text-anchor': anchor });
+            setAttrs(value, { x: f(x), y: f(y + 12), 'text-anchor': anchor });
+        });
 
         if (guides.freeLabel) {
-            parts.push(
-                `<text class="atlas-free-label" x="${f(guides.freeLabel.x)}" y="${f(guides.freeLabel.y)}" text-anchor="middle">SCALE-FREE · APPLIES AT EVERY SCALE</text>`,
-            );
+            dom.freeLabel.style.display = '';
+            setAttrs(dom.freeLabel, { x: f(guides.freeLabel.x), y: f(guides.freeLabel.y) });
+        } else {
+            dom.freeLabel.style.display = 'none';
         }
 
         // The pointer as an object in scale-space: tether to the ruler + live scale read-out
-        if (guides.probe) {
-            const p = guides.probe;
-            const a = p.strength.toFixed(3);
-            const label = `${formatPow10(p.exponent)} m`;
+        const p = guides.probe;
+        if (!p) {
+            this.lastScaleRef = null;
+            dom.probe.style.display = 'none';
+        } else {
+            dom.probe.style.display = '';
+            dom.probe.setAttribute('opacity', p.strength.toFixed(3));
             const above = guides.vertical ? 0 : p.at.y > p.foot.y ? 20 : -12;
             const lx = guides.vertical ? p.foot.x + 14 : p.foot.x;
             const ly = guides.vertical ? p.foot.y + 4 : p.foot.y + above;
-            parts.push(
-                `<g opacity="${a}">`,
-                `<line class="atlas-probe-tether" x1="${f(p.at.x)}" y1="${f(p.at.y)}" x2="${f(p.foot.x)}" y2="${f(p.foot.y)}" />`,
-                `<circle class="atlas-probe-foot" cx="${f(p.foot.x)}" cy="${f(p.foot.y)}" r="5" />`,
-                `<text class="atlas-probe-label" x="${f(lx)}" y="${f(ly)}" text-anchor="${guides.vertical ? 'start' : 'middle'}">${label}</text>`,
-                `</g>`,
-            );
-        }
+            setAttrs(dom.probeTether, { x1: f(p.at.x), y1: f(p.at.y), x2: f(p.foot.x), y2: f(p.foot.y) });
+            setAttrs(dom.probeFoot, { cx: f(p.foot.x), cy: f(p.foot.y) });
+            setText(dom.probeLabel, `${formatPow10(p.exponent)} m`);
+            setAttrs(dom.probeLabel, { x: f(lx), y: f(ly), 'text-anchor': guides.vertical ? 'start' : 'middle' });
 
-        svg.innerHTML = parts.join('');
+            // "What lives at this scale": nearest real reference length, never while a sphere is previewed.
+            // Shows the reference's own exponent (≈), not the pointer's, so it never claims an exact match.
+            const ref = this.holdId === null ? nearestScaleReference(p.exponent, this.lastScaleRef) : null;
+            this.lastScaleRef = ref;
+            if (!ref) {
+                dom.probeRef.style.display = 'none';
+            } else {
+                dom.probeRef.style.display = '';
+                const text = `≈ ${formatPow10(ref.exponent)} m · ${ref.label}${ref.tier === 'open_question' ? ' · open question' : ''}`;
+                setText(dom.probeRef, text);
+                dom.probeRef.classList.toggle('is-open-question', ref.tier === 'open_question');
+                // Keep the line on screen on narrow portrait layouts (~6.2 px per glyph at 10 px mono)
+                const approxW = [...text].length * 6.2;
+                let rx = lx;
+                let anchor = guides.vertical ? 'start' : 'middle';
+                if (anchor === 'start' && rx + approxW > vw - 8) {
+                    rx = vw - 8;
+                    anchor = 'end';
+                } else if (anchor === 'middle') {
+                    rx = Math.min(Math.max(rx, approxW / 2 + 8), vw - approxW / 2 - 8);
+                }
+                setAttrs(dom.probeRef, { x: f(rx), y: f(ly + 14), 'text-anchor': anchor });
+            }
+        }
     }
 
     private clearNodeListeners(): void {
@@ -516,10 +676,27 @@ export class ScaleAtlasHome {
         for (const fn of this.nodeCleanups) fn();
         this.nodeCleanups.length = 0;
         this.spheres.clear();
+        this.holdId = null;
+        this.armedId = null;
         this.motion.setHoveredId(null);
+        this.setWhisper(null);
     }
 
-    private setWhisper(modId: string | null): void {
+    private wakeFrame(): void {
+        if (this.renderer.isPaused()) this.stepAndRenderFrame(1 / 60);
+        else this.startMotionLoop();
+    }
+
+    private releaseHold(id?: string): void {
+        if (id && this.holdId !== id) return;
+        this.holdId = null;
+        this.armedId = null;
+        this.motion.setHoveredId(null);
+        this.setWhisper(null);
+        this.wakeFrame();
+    }
+
+    private setWhisper(modId: string | null, tapHint = false): void {
         const whisper = this.root.querySelector<HTMLElement>('#wave-whisper');
         if (!whisper) return;
         if (!modId) {
@@ -535,6 +712,7 @@ export class ScaleAtlasHome {
             <span class="tier-badge tier-${mod.epistemicTier}">${tier.badge}</span>
             <span class="wave-whisper-sub">${mod.subtitle}</span>
             <span class="wave-whisper-eq">${getEquationMathML(mod.id)}</span>
+            ${tapHint ? '<span class="wave-whisper-tap">Tap again to open</span>' : ''}
         `;
     }
 
@@ -547,7 +725,14 @@ export class ScaleAtlasHome {
         const sphereSize = vw <= 640 ? 56 : 74;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        stage.innerHTML = MODULE_CATALOG.map(
+        // DOM (and so Tab) order follows the ruler: scale-bound modules small → large, then scale-free ones
+        const ordered = [...MODULE_CATALOG].sort((a, b) => {
+            const fa = this.scaleInfo.get(a.id)?.scaleFree ? 1 : 0;
+            const fb = this.scaleInfo.get(b.id)?.scaleFree ? 1 : 0;
+            return fa - fb || a.scaleOrder - b.scaleOrder;
+        });
+
+        stage.innerHTML = ordered.map(
             (mod) => `
                 <a
                     href="/modules/${mod.id}"
@@ -561,6 +746,7 @@ export class ScaleAtlasHome {
                     <span class="wave-node-body">
                         <span class="wave-node-title">${mod.title}</span>
                         <span class="wave-node-scale">${mod.scaleLabel}</span>
+                        <span class="sr-only">. ${EPISTEMIC_META[mod.epistemicTier].title}. ${mod.subtitle}</span>
                     </span>
                 </a>
             `,
@@ -585,42 +771,67 @@ export class ScaleAtlasHome {
                 el: node,
                 ctx2d,
                 logicalSize: sphereSize,
+                lastPhase: Number.NaN,
+                lastLock: -1,
             });
 
-            const onEnter = () => {
+            const preview = (tapHint: boolean) => {
+                this.holdId = mod.id;
                 this.motion.setHoveredId(mod.id);
                 const freqScale = 0.84 + ((mod.scaleOrder + 35) / 61) * 0.45;
                 this.waveScene.setPreviewAccent(mod.accentHex, freqScale);
                 if (this.audio.isEnabled()) {
                     this.audio.setFrequency(mod.baseFreqHz, 0.2);
                 }
-                this.setWhisper(mod.id);
-                if (this.renderer.isPaused()) this.stepAndRenderFrame(1 / 60);
-                else this.startMotionLoop();
+                this.setWhisper(mod.id, tapHint);
+                this.wakeFrame();
+            };
+
+            const onEnter = () => {
+                if (this.armedId && this.armedId !== mod.id) return;
+                preview(false);
+            };
+
+            const onFocus = () => {
+                // Keyboard focus always wins over a pending touch preview of another sphere
+                if (this.armedId && this.armedId !== mod.id) this.armedId = null;
+                preview(false);
             };
 
             const onLeave = () => {
-                this.motion.setHoveredId(null);
-                this.setWhisper(null);
-                if (this.renderer.isPaused()) this.stepAndRenderFrame(1 / 60);
-                else this.startMotionLoop();
+                if (this.armedId === mod.id) return;
+                this.releaseHold(mod.id);
+            };
+
+            const onPointerDown = (e: PointerEvent) => {
+                this.lastPointerType = e.pointerType || 'mouse';
             };
 
             const onClick = (e: MouseEvent) => {
                 e.preventDefault();
+                // e.detail === 0 for keyboard activation, which always opens directly
+                const touchLike = this.lastPointerType !== 'mouse' && e.detail > 0;
+                if (touchLike && this.armedId !== mod.id) {
+                    this.armedId = mod.id;
+                    preview(true);
+                    return;
+                }
+                this.armedId = null;
                 this.handlers.onOpenPortedModule(mod.id);
             };
 
             node.addEventListener('mouseenter', onEnter);
-            node.addEventListener('focus', onEnter);
+            node.addEventListener('focus', onFocus);
             node.addEventListener('mouseleave', onLeave);
             node.addEventListener('blur', onLeave);
+            node.addEventListener('pointerdown', onPointerDown);
             node.addEventListener('click', onClick);
             this.nodeCleanups.push(() => {
                 node.removeEventListener('mouseenter', onEnter);
-                node.removeEventListener('focus', onEnter);
+                node.removeEventListener('focus', onFocus);
                 node.removeEventListener('mouseleave', onLeave);
                 node.removeEventListener('blur', onLeave);
+                node.removeEventListener('pointerdown', onPointerDown);
                 node.removeEventListener('click', onClick);
             });
         });

@@ -24,6 +24,7 @@ import { Page1MotionSystem, createDefaultCameraBasis } from '../src/shell/motion
 import { SPHERE_TOTEM_IDS, drawSphereTotem } from '../src/shell/sphereTotems';
 import { buildScaleInfo } from '../src/shell/ScaleAtlasHome';
 import { MODULE_CATALOG } from '../src/ontology/catalog';
+import { SCALE_REFERENCES, nearestScaleReference } from '../src/ontology/scaleReferences';
 
 function createMockContext(scene: THREE.Scene, camera: THREE.PerspectiveCamera): SceneMountContext {
     return {
@@ -290,7 +291,7 @@ describe('3D Scale Atlas Home Layout', () => {
         const guides = probed.sys.getGuides()!;
         expect(guides.probe).not.toBeNull();
         expect(guides.minExponent).toBe(-35);
-        expect(guides.maxExponent).toBe(26);
+        expect(guides.maxExponent).toBe(25);
         const exps = guides.ticks.map((t) => t.exponent);
         expect(exps).toEqual([...exps].sort((a, b) => a - b));
 
@@ -298,6 +299,34 @@ describe('3D Scale Atlas Home Layout', () => {
         const left = settle(1440, 900, [-0.7, -0.3]).sys.getGuides()!.probe!.exponent;
         const right = settle(1440, 900, [0.7, -0.3]).sys.getGuides()!.probe!.exponent;
         expect(right).toBeGreaterThan(left);
+    });
+});
+
+describe('3D Scale Atlas ruler read-out reach', () => {
+    it('reaches every reference within the ruler span on landscape and portrait (continuous probe exponent)', () => {
+        const reachable = SCALE_REFERENCES.filter((r) => r.exponent <= 25).map((r) => r.label);
+        for (const [w, h] of [[1440, 900], [390, 844]]) {
+            const sys = new Page1MotionSystem();
+            sys.initOrbits(MODULE_CATALOG.map((m) => m.id), 7, buildScaleInfo());
+            const cam = createDefaultCameraBasis(w, h);
+            const gravity = createGravityWaveState();
+            const seen = new Set<string>();
+            let prev: ReturnType<typeof nearestScaleReference> = null;
+            let t = 0;
+            for (let k = 0; k <= 400; k++) {
+                const s = -1 + (2 * k) / 400;
+                // Sweep along the ruler: horizontal on landscape, vertical on portrait
+                if (w > h) sys.setPointer(s, -0.3);
+                else sys.setPointer(0, s);
+                for (let i = 0; i < 6; i++) sys.step(1 / 60, (t += 1 / 60), cam, gravity);
+                const probe = sys.getGuides()?.probe;
+                if (!probe) continue;
+                prev = nearestScaleReference(probe.exponent, prev);
+                if (prev) seen.add(prev.label);
+            }
+            const missing = reachable.filter((l) => !seen.has(l));
+            expect(missing, `${w}x${h}`).toEqual([]);
+        }
     });
 });
 
