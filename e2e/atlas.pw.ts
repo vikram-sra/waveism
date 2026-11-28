@@ -281,6 +281,148 @@ test.describe('Home atlas in motion (not frozen)', () => {
     }
 });
 
+test.describe('Spiral body on touch screens', () => {
+    for (const vp of [VIEWPORTS[3], VIEWPORTS[4]]) {
+        test(`rests in the scale-free ring, clear of every sphere and label @ ${vp.name}`, async ({ browser }) => {
+            const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true });
+            const page = await context.newPage();
+            await openHome(page);
+            const spiral = page.locator('.fib-cursor.is-body');
+            await expect(spiral).toHaveClass(/is-visible/);
+            await page.waitForTimeout(300);
+            const { disc, nodes } = await page.evaluate(() => {
+                const s = document.querySelector('.fib-cursor-svg')!.getBoundingClientRect();
+                const nodes = [...document.querySelectorAll('.wave-node')].map((n) => {
+                    const o = n.querySelector('.sphere-orb')!.getBoundingClientRect();
+                    const b = n.querySelector('.wave-node-body')!.getBoundingClientRect();
+                    return { id: (n as HTMLElement).dataset.moduleId!, cx: o.x + o.width / 2, cy: o.y + o.height / 2, r: o.width / 2, b: { l: b.left, r: b.right, t: b.top, bt: b.bottom } };
+                });
+                return { disc: { cx: s.x + s.width / 2, cy: s.y + s.height / 2, r: s.width / 2 }, nodes };
+            });
+            expect(disc.r).toBeGreaterThan(18);
+            for (const n of nodes) {
+                expect(Math.hypot(n.cx - disc.cx, n.cy - disc.cy), `${n.id} sphere on the spiral`).toBeGreaterThan(n.r + disc.r * 0.8);
+                const px = Math.max(n.b.l, Math.min(disc.cx, n.b.r));
+                const py = Math.max(n.b.t, Math.min(disc.cy, n.b.bt));
+                expect(Math.hypot(px - disc.cx, py - disc.cy), `${n.id} label on the spiral`).toBeGreaterThan(disc.r * 0.8);
+            }
+            await context.close();
+        });
+    }
+});
+
+test.describe('Spiral body on touch screens (not frozen)', () => {
+    test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+    test('taps on spheres and controls do not pick the spiral up', async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+        const page = await context.newPage();
+        await page.goto('/');
+        await expect(page.locator('.fib-cursor.is-body')).toHaveClass(/is-visible/, { timeout: 10_000 });
+        const at = () => page.evaluate(() => {
+            const b = document.querySelector('.fib-cursor-svg')!.getBoundingClientRect();
+            return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+        });
+        await page.locator('[data-module-id=quantum]').tap();
+        await page.waitForTimeout(200);
+        const after = await at();
+        // The atlas turns toward the finger (so the spiral may shift with it), but the spiral must
+        // not jump onto the sphere being previewed
+        const orb = (await page.locator('[data-module-id=quantum] .sphere-orb').boundingBox())!;
+        const d = Math.hypot(after.x - (orb.x + orb.width / 2), after.y - (orb.y + orb.height / 2));
+        expect(d, 'spiral covers the tapped sphere').toBeGreaterThan(orb.width / 2 + 10);
+        await context.close();
+    });
+
+    test('with reduced motion the resting spiral runs no frame loop', async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+        const page = await context.newPage();
+        await page.addInitScript(() => {
+            const raf = window.requestAnimationFrame.bind(window);
+            (window as unknown as { __rafCount: number }).__rafCount = 0;
+            window.requestAnimationFrame = (cb) => {
+                (window as unknown as { __rafCount: number }).__rafCount++;
+                return raf(cb);
+            };
+        });
+        await page.goto('/');
+        await expect(page.locator('.fib-cursor.is-body')).toHaveClass(/is-visible/, { timeout: 10_000 });
+        await page.waitForTimeout(1500);
+        const start = await page.evaluate(() => (window as unknown as { __rafCount: number }).__rafCount);
+        await page.waitForTimeout(1000);
+        const end = await page.evaluate(() => (window as unknown as { __rafCount: number }).__rafCount);
+        expect(end - start, 'rAF calls per idle second').toBeLessThan(5);
+        await context.close();
+    });
+
+    test('a finger carries the spiral, and idling dollies the camera into it until the spheres are gone', async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+        const page = await context.newPage();
+        await page.goto('/');
+        await expect(page.locator('.wave-node')).toHaveCount(12);
+        await expect(page.locator('.fib-cursor.is-body')).toHaveClass(/is-visible/, { timeout: 10_000 });
+        const centre = () =>
+            page.evaluate(() => {
+                const b = document.querySelector('.fib-cursor-svg')!.getBoundingClientRect();
+                return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+            });
+        const cdp = await context.newCDPSession(page);
+        const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+            cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        await page.waitForTimeout(500);
+        const rest = await centre();
+        await touch('touchStart', 330, 800);
+        await touch('touchMove', 316, 786);
+        await page.waitForTimeout(250);
+        const held = await centre();
+        expect(Math.hypot(held.x - 316, held.y - 786)).toBeLessThan(3);
+        await touch('touchEnd', 316, 786);
+
+        // It glides home well before the idle dolly (1.6 s after release) begins. Its place moves with
+        // the atlas (which turned toward the finger), so compare with the current resting place
+        const distanceHome = () =>
+            page.evaluate(() => {
+                const el = document.querySelector('.fib-cursor') as HTMLElement;
+                const b = el.querySelector('.fib-cursor-svg')!.getBoundingClientRect();
+                return Math.hypot(b.x + b.width / 2 - +el.dataset.restX!, b.y + b.height / 2 - +el.dataset.restY!);
+            });
+        await expect.poll(distanceHome, { timeout: 1400, intervals: [100] }).toBeLessThan(24);
+        const home = await centre();
+        const place = await page.locator('.fib-cursor').evaluate((el) => ({
+            x: +(el as HTMLElement).dataset.restX!,
+            y: +(el as HTMLElement).dataset.restY!,
+        }));
+        expect(Math.hypot(home.x - 316, home.y - 786), 'spiral left the release point').toBeGreaterThan(300);
+        expect(Math.hypot(place.x - rest.x, place.y - rest.y), 'resting place stays in the ring').toBeLessThan(220);
+
+        // Idle: the silence dolly flies into the spiral; every sphere leaves the screen
+        await expect
+            .poll(
+                () =>
+                    page.evaluate(
+                        () =>
+                            [...document.querySelectorAll('.wave-node')].filter(
+                                (n) => (n as HTMLElement).style.visibility !== 'hidden' && +(n as HTMLElement).style.opacity > 0.02,
+                            ).length,
+                    ),
+                { timeout: 40_000, intervals: [1000] },
+            )
+            .toBe(0);
+        await expect(page.locator('.fib-cursor-canvas')).toBeVisible();
+
+        // Touching again brings the atlas back
+        await touch('touchStart', 200, 400);
+        await touch('touchEnd', 200, 400);
+        await expect
+            .poll(() => page.evaluate(() => [...document.querySelectorAll('.wave-node')].filter((n) => +(n as HTMLElement).style.opacity > 0.5).length), {
+                timeout: 15_000,
+                intervals: [500],
+            })
+            .toBe(12);
+        await context.close();
+    });
+});
+
 test.describe('Home atlas behaviour', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 

@@ -202,6 +202,13 @@ export class ScaleAtlasHome {
         private readonly getCursor: () => FibonacciCursor | null = () => null,
     ) {}
 
+    /** Hand the home atlas the spiral so, on touch screens, it rests as a body in the layout. */
+    attachCursor(cursor: FibonacciCursor): void {
+        if (!cursor.isTouchMode()) return;
+        cursor.setRestProvider(() => this.motion.getSpiralRest());
+        this.cleanups.push(() => cursor.setRestProvider(null));
+    }
+
     mount(): void {
         this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -348,6 +355,9 @@ export class ScaleAtlasHome {
 
         const onResize = () => {
             this.updateObstacles();
+            if (window.matchMedia?.('(pointer: fine)').matches !== true) {
+                this.motion.setSpiralRestBody(sphereSizeFor(window.innerWidth, window.innerHeight));
+            }
             this.renderNodes();
         };
 
@@ -372,6 +382,12 @@ export class ScaleAtlasHome {
             this.layoutSeed,
             this.scaleInfo,
         );
+        // Touch screens: the spiral rests at the heart of the scale-free ring as a sphere-sized body,
+        // so the layout keeps every sphere off it (desktop: the spiral is the mouse pointer instead)
+        const touchSpiral = window.matchMedia?.('(pointer: fine)').matches !== true;
+        this.motion.setSpiralRestBody(touchSpiral ? sphereSizeFor(window.innerWidth, window.innerHeight) : 0);
+        const existing = this.getCursor();
+        if (existing) this.attachCursor(existing);
         this.updateObstacles();
         this.renderNodes();
     }
@@ -469,11 +485,15 @@ export class ScaleAtlasHome {
 
         const camBasis = this.extractCameraBasis();
         const gravity = this.waveScene.getGravityState();
+        const cursor = this.getCursor();
         const outputs = this.motion.step(dt, this.localTime, camBasis, gravity, {
             progress: dolly.dollyProgress,
             ndcX: dolly.ndcX,
             ndcY: dolly.ndcY,
         });
+
+        // Touch screens: the spiral body follows its place in the atlas as the atlas moves
+        cursor?.syncToRest(dt);
 
         const liveCoords: Array<{ id: string; x: number; y: number; scale: number; lock: number; color: string }> = [];
 

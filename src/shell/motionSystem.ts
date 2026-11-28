@@ -220,6 +220,8 @@ export class Page1MotionSystem {
     private bodies: Body[] = [];
     private hoveredId: string | null = null;
     private obstacles: ScreenObstacle[] = [];
+    /** Diameter (CSS px) of the resting spiral body, or 0 when the spiral is the mouse pointer. */
+    private spiralRestPx = 0;
     private vertical = false;
 
     private probeActive = false;
@@ -316,6 +318,30 @@ export class Page1MotionSystem {
         this.bodies = [...axisBodies, ...freeBodies];
         this.knots = axisBodies.map((b) => ({ e: b.scaleOrder, t: b.t }));
         this.lastFrame = null;
+    }
+
+    /**
+     * The Fibonacci spiral as a body of the atlas. On touch screens it rests at the heart of the
+     * scale-free ring (a golden spiral is self-similar: the emblem of scale-free physics) and the
+     * layout keeps other spheres off it. Pass 0 when the spiral is the mouse pointer instead.
+     */
+    setSpiralRestBody(diameterPx: number): void {
+        this.spiralRestPx = Math.max(0, diameterPx);
+    }
+
+    /** Projected screen position and perspective scale of the spiral's resting place. */
+    getSpiralRest(): { x: number; y: number; scale: number } | null {
+        const f = this.lastFrame;
+        const cam = this.lastCam;
+        if (!f || !cam) return null;
+        const r = this.rotate(f, f.ringCx, f.ringCy, 0);
+        const w = this.toWorld(cam, r.x, r.y, r.z);
+        const p = this.projectWorld(cam, w.x, w.y, w.z);
+        return {
+            x: (p.ndcX * 0.5 + 0.5) * cam.viewportW,
+            y: (0.5 - p.ndcY * 0.5) * cam.viewportH,
+            scale: clamp(24.0 / p.depth, 0.06, 4.2),
+        };
     }
 
     /** Screen areas (e.g. the intro text) that the layout keeps clear of spheres and labels. */
@@ -588,6 +614,12 @@ export class Page1MotionSystem {
             t: (cam.viewportH / 2 - o.top) * pxToLocal,
             b: (cam.viewportH / 2 - o.bottom) * pxToLocal,
         }));
+        if (this.spiralRestPx > 0) {
+            // The resting spiral is a body at the ring's centre: keep every sphere and label off it
+            const c = this.rotate(f, f.ringCx, f.ringCy, 0);
+            const half = (this.spiralRestPx / 2 + 6) * pxToLocal;
+            obstacleBoxes.push({ l: c.x - half, r: c.x + half, t: c.y + half, b: c.y - half });
+        }
         const relaxSteps = firstFrame ? 180 : 1;
         for (let pass = 0; pass < relaxSteps; pass++) {
         const stepDt = firstFrame ? 1 / 60 : dt;
@@ -703,13 +735,27 @@ export class Page1MotionSystem {
                 const cinemaAccel = Math.pow(departT, 1.55);
                 const arcSwirl = Math.sin(departT * Math.PI) * 5.2 * b.swirlSign;
                 const wAngle = elapsed * b.wanderFreq + b.wanderPhase;
-                const curlX = -b.dispDirY * arcSwirl + Math.sin(wAngle) * 2.2 * departT;
-                const curlY = b.dispDirX * arcSwirl + Math.cos(wAngle * 1.13) * 2.2 * departT;
+                // The camera dollies into the spiral, so every sphere streams outward away from the
+                // spiral's position on screen (camera right/up), not from the screen centre
+                let rx = b.x - dolly.ndcX * f.halfW;
+                let ry = b.y - dolly.ndcY * f.halfH;
+                const rl = Math.hypot(rx, ry);
+                if (rl > 1e-3) {
+                    rx /= rl;
+                    ry /= rl;
+                } else {
+                    rx = b.dispDirX;
+                    ry = b.dispDirY;
+                }
+                const curlR = -ry * arcSwirl + Math.sin(wAngle) * 2.2 * departT;
+                const curlU = rx * arcSwirl + Math.cos(wAngle * 1.13) * 2.2 * departT;
                 const radialOut = cinemaAccel * b.escapeSpeed;
                 const zOut = cinemaAccel * b.escapeZSpeed;
-                wx += b.dispDirX * radialOut + curlX - cam.fwdX * zOut;
-                wy += b.dispDirY * radialOut + curlY - cam.fwdY * zOut;
-                wz += b.dispDirZ * radialOut - cam.fwdZ * zOut;
+                const outR = rx * radialOut + curlR;
+                const outU = ry * radialOut + curlU;
+                wx += cam.rightX * outR + cam.upX * outU - cam.fwdX * zOut;
+                wy += cam.rightY * outR + cam.upY * outU - cam.fwdY * zOut;
+                wz += cam.rightZ * outR + cam.upZ * outU + b.dispDirZ * radialOut - cam.fwdZ * zOut;
             }
 
             const p = this.projectWorld(cam, wx, wy, wz);

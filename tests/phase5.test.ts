@@ -20,7 +20,7 @@ import {
     computeSpiralDepthZ,
     projectSpiralPoint3D,
 } from '../src/shell/FibonacciCursor';
-import { Page1MotionSystem, createDefaultCameraBasis } from '../src/shell/motionSystem';
+import { Page1MotionSystem, createDefaultCameraBasis, sphereSizeFor } from '../src/shell/motionSystem';
 import { SPHERE_TOTEM_IDS, drawSphereTotem } from '../src/shell/sphereTotems';
 import { buildScaleInfo } from '../src/shell/ScaleAtlasHome';
 import { MODULE_CATALOG } from '../src/ontology/catalog';
@@ -299,6 +299,49 @@ describe('3D Scale Atlas Home Layout', () => {
         const left = settle(1440, 900, [-0.7, -0.3]).sys.getGuides()!.probe!.exponent;
         const right = settle(1440, 900, [0.7, -0.3]).sys.getGuides()!.probe!.exponent;
         expect(right).toBeGreaterThan(left);
+    });
+});
+
+describe('Spiral body in the atlas', () => {
+    const make = (w: number, h: number, restPx: number) => {
+        const sys = new Page1MotionSystem();
+        sys.initOrbits(MODULE_CATALOG.map((m) => m.id), 7, buildScaleInfo());
+        sys.setSpiralRestBody(restPx);
+        const cam = createDefaultCameraBasis(w, h);
+        const gravity = createGravityWaveState();
+        let out = sys.step(1 / 60, 0, cam, gravity);
+        for (let i = 1; i <= 120; i++) out = sys.step(1 / 60, i / 60, cam, gravity);
+        return { sys, cam, gravity, out };
+    };
+
+    it('rests inside the viewport at the scale-free ring, and the layout keeps spheres off it', () => {
+        for (const [w, h] of [[390, 844], [1440, 900]]) {
+            const { sys, out } = make(w, h, 56);
+            const rest = sys.getSpiralRest()!;
+            expect(rest.x).toBeGreaterThan(0);
+            expect(rest.x).toBeLessThan(w);
+            expect(rest.y).toBeGreaterThan(48);
+            expect(rest.y).toBeLessThan(h);
+            for (const o of out) {
+                const r = (sphereSizeFor(w, h) / 2) * o.scale;
+                expect(Math.hypot(o.screenX - rest.x, o.screenY - rest.y), `${o.id} @${w}x${h}`).toBeGreaterThan(r + 28 * rest.scale * 0.8);
+            }
+        }
+    });
+
+    it('during the idle dolly, spheres stream away from the spiral, wherever it is on screen', () => {
+        const { sys, cam, gravity, out } = make(1440, 900, 0);
+        // Spiral off to the right of centre
+        const dolly = { progress: 0.3, ndcX: 0.5, ndcY: 0 };
+        const spiralX = (0.5 * 0.5 + 0.5) * 1440;
+        const moved = sys.step(1 / 60, 3, cam, gravity, dolly);
+        let outward = 0;
+        for (let i = 0; i < out.length; i++) {
+            const before = Math.hypot(out[i].screenX - spiralX, out[i].screenY - 450);
+            const after = Math.hypot(moved[i].screenX - spiralX, moved[i].screenY - 450);
+            if (after > before) outward++;
+        }
+        expect(outward).toBeGreaterThanOrEqual(10);
     });
 });
 

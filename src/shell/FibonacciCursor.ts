@@ -5,6 +5,9 @@ const BASE_CURSOR_PX = 38;
 const SILENCE_DELAY_SEC = 1.6;
 const DOLLY_DURATION_SEC = 22.0;
 const SPIN_PERIOD_SEC = 7.5;
+/** Touch mode: pause after a finger lifts before the spiral glides home, and the glide rate (1/s). */
+const GLIDE_DELAY_SEC = 0.25;
+const GLIDE_RATE = 6;
 const ENDLESS_SPIRAL_MAX_THETA = Math.PI * 14.8; // 7.4 turns: 0.0008 -> 1230.7 base units
 const ENDLESS_SPIRAL_R0 = 0.0008;
 const ENDLESS_SPIRAL_SAMPLES = 720;
@@ -239,7 +242,32 @@ export class FibonacciCursor {
     private dollyRafId = 0;
     private silenceWatchTimer = 0;
 
-    constructor(private readonly isSilentCheck: () => boolean = () => true) {}
+    /** Touch screens: the spiral is a resting body in the atlas instead of a mouse pointer. */
+    private touchMode = false;
+    private touching = false;
+    private releasedAtMs = -Infinity;
+    private restProvider: (() => { x: number; y: number; scale: number } | null) | null = null;
+    private restRafId = 0;
+    private bodyScale = 1;
+
+    constructor(
+        private readonly isSilentCheck: () => boolean = () => true,
+        /** Static rendering for deterministic snapshots: no silence dolly, no easing. */
+        private readonly frozen = false,
+    ) {}
+
+    isTouchMode(): boolean {
+        return this.touchMode;
+    }
+
+    /**
+     * Where the spiral rests as a body of the home atlas (projected screen point + perspective
+     * scale). Touch mode only; pass null when leaving Home.
+     */
+    setRestProvider(provider: (() => { x: number; y: number; scale: number } | null) | null): void {
+        this.restProvider = provider;
+        if (this.touchMode) this.syncToRest(0);
+    }
 
     getDollyState(): CursorDollyState {
         const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
@@ -258,13 +286,82 @@ export class FibonacciCursor {
     setHomeRoute(isHome: boolean): void {
         this.isHome = isHome;
         this.lastActivityMs = typeof performance !== 'undefined' ? performance.now() : 0;
+        if (this.touchMode) {
+            // On touch screens the spiral only exists as a body of the home atlas
+            this.visible = isHome;
+            this.el?.classList.toggle('is-visible', isHome);
+            if (isHome) this.syncToRest(0);
+        }
         this.ensureDollyLoop();
+    }
+
+    /** Place the pointer element at a screen point with a perspective scale. */
+    private placeElement(x: number, y: number): void {
+        if (!this.el) return;
+        this.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        const svg = this.el.querySelector<SVGElement>('.fib-cursor-svg');
+        if (svg) svg.style.scale = this.bodyScale.toFixed(3);
+        if (this.touchMode) this.el.style.setProperty('--fib-body', `${(BASE_CURSOR_PX * this.bodyScale).toFixed(1)}px`);
+    }
+
+    private setRaw(x: number, y: number): void {
+        this.rawX = x;
+        this.rawY = y;
+        const vw = Math.max(1, window.innerWidth);
+        const vh = Math.max(1, window.innerHeight);
+        this.ndcX = (x / vw) * 2 - 1;
+        this.ndcY = -(y / vh) * 2 + 1;
+    }
+
+    /**
+     * Touch mode: keep the resting spiral on its place in the atlas. Called every frame by the home
+     * atlas's own loop (so it stops whenever the atlas is paused, hidden or settled) and by the
+     * short glide that runs after a finger lifts. Frame-rate independent; snaps under reduced motion.
+     */
+    syncToRest(dt: number): void {
+        if (!this.touchMode || !this.isHome || !this.el) return;
+        const rest = this.restProvider?.();
+        if (!rest) return;
+        this.bodyScale = 1.45 * rest.scale;
+        // Current resting place, for tests and debugging
+        this.el.dataset.restX = rest.x.toFixed(1);
+        this.el.dataset.restY = rest.y.toFixed(1);
+        if (!this.touching && !this.canvasActive) {
+            const sinceRelease = (performance.now() - this.releasedAtMs) * 0.001;
+            if (sinceRelease >= GLIDE_DELAY_SEC) {
+                const k = this.frozen || this.reducedMotion ? 1 : 1 - Math.exp(-GLIDE_RATE * Math.max(0, dt));
+                this.setRaw(this.rawX + (rest.x - this.rawX) * k, this.rawY + (rest.y - this.rawY) * k);
+            }
+        }
+        if (!this.canvasActive) this.placeElement(this.rawX, this.rawY);
+    }
+
+    /** Short-lived loop after a release, until the spiral is back on its rest point. */
+    private ensureRestLoop(): void {
+        if (!this.touchMode || this.restRafId !== 0 || typeof requestAnimationFrame === 'undefined') return;
+        let last = performance.now();
+        const tick = (now: number) => {
+            this.restRafId = 0;
+            if (!this.touchMode || !this.isHome || document.hidden) return;
+            // Real elapsed time (not a 1/20 s clamp) keeps the glide on schedule on slow devices
+            const dt = Math.min(0.25, Math.max(0, (now - last) * 0.001));
+            last = now;
+            this.syncToRest(dt);
+            const rest = this.restProvider?.();
+            const away = rest ? Math.hypot(rest.x - this.rawX, rest.y - this.rawY) : 0;
+            const waiting = (performance.now() - this.releasedAtMs) * 0.001 < GLIDE_DELAY_SEC;
+            if (!this.frozen && !this.touching && (waiting || away > 0.5)) {
+                this.restRafId = requestAnimationFrame(tick);
+            }
+        };
+        this.restRafId = requestAnimationFrame(tick);
     }
 
     mount(): void {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
         const finePointer = window.matchMedia?.('(pointer: fine)').matches === true;
-        if (!finePointer) return;
+        // Phones and tablets get the spiral too, as a resting body of the home atlas
+        this.touchMode = !finePointer;
 
         this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
         this.lastActivityMs = performance.now();
@@ -301,10 +398,13 @@ export class FibonacciCursor {
         canvas.className = 'fib-cursor-canvas';
         canvas.setAttribute('aria-hidden', 'true');
 
-        this.rawX = (window.innerWidth || 1280) * 0.5;
-        this.rawY = (window.innerHeight || 720) * 0.5;
+        this.setRaw((window.innerWidth || 1280) * 0.5, (window.innerHeight || 720) * 0.5);
         el.style.transform = `translate3d(${this.rawX.toFixed(1)}px, ${this.rawY.toFixed(1)}px, 0)`;
-        this.visible = true;
+        this.visible = this.touchMode ? this.isHome : true;
+        if (this.touchMode) {
+            el.classList.add('is-body');
+            el.classList.toggle('is-visible', this.isHome);
+        }
 
         document.body.appendChild(el);
         document.body.appendChild(canvas);
@@ -321,6 +421,14 @@ export class FibonacciCursor {
         };
 
         const onMove = (e: PointerEvent) => {
+            if (this.touchMode) {
+                // The finger carries the spiral through the atlas while it is down
+                if (!this.touching) return;
+                markActivity();
+                this.setRaw(e.clientX, e.clientY);
+                if (!this.canvasActive) this.placeElement(e.clientX, e.clientY);
+                return;
+            }
             if (e.pointerType === 'touch') {
                 this.visible = false;
                 el.classList.remove('is-visible');
@@ -349,6 +457,17 @@ export class FibonacciCursor {
         };
 
         const onDown = (e: PointerEvent) => {
+            if (this.touchMode) {
+                markActivity();
+                if (!this.isHome || this.frozen) return;
+                // Only empty space picks the spiral up: a tap on a sphere or a control must stay visible
+                const target = e.target as Element | null;
+                if (target?.closest?.('a, button, input, summary, [role="tab"], [popover], .wave-node')) return;
+                this.touching = true;
+                this.setRaw(e.clientX, e.clientY);
+                if (!this.canvasActive) this.placeElement(e.clientX, e.clientY);
+                return;
+            }
             if (e.pointerType === 'touch') return;
             markActivity();
             el.classList.add('is-pressing');
@@ -356,10 +475,16 @@ export class FibonacciCursor {
 
         const onUp = () => {
             markActivity();
+            if (this.touchMode && this.touching) {
+                this.touching = false;
+                this.releasedAtMs = performance.now();
+                this.ensureRestLoop();
+            }
             el.classList.remove('is-pressing');
         };
 
         const onHide = () => {
+            if (this.touchMode) return;
             this.visible = false;
             el.classList.remove('is-visible', 'is-pressing', 'is-interactive');
         };
@@ -373,7 +498,10 @@ export class FibonacciCursor {
         window.addEventListener('blur', onHide);
         document.addEventListener('mouseleave', onHide);
 
+        if (this.touchMode) this.syncToRest(0);
+
         this.silenceWatchTimer = window.setInterval(() => {
+            if (this.frozen) return;
             if (this.reducedMotion || document.hidden || !this.visible || !this.isHome) return;
             const idleSec = (performance.now() - this.lastActivityMs) * 0.001;
             if (idleSec > SILENCE_DELAY_SEC && this.isSilentCheck()) {
@@ -429,12 +557,13 @@ export class FibonacciCursor {
             this.rotorEl.style.visibility = 'visible';
             this.canvasEl.style.display = 'none';
             this.canvasEl.style.opacity = '0';
+            this.el.style.setProperty('--fib-disc', '1');
             this.el.style.transform = `translate3d(${this.rawX.toFixed(1)}px, ${this.rawY.toFixed(1)}px, 0)`;
         }
     }
 
     private ensureDollyLoop(): void {
-        if (this.reducedMotion || this.dollyRafId !== 0 || typeof requestAnimationFrame === 'undefined') {
+        if (this.frozen || this.reducedMotion || this.dollyRafId !== 0 || typeof requestAnimationFrame === 'undefined') {
             return;
         }
         this.lastTickMs = performance.now();
@@ -604,6 +733,8 @@ export class FibonacciCursor {
             this.rotorEl.style.visibility = handoff >= 0.999 ? 'hidden' : 'visible';
         }
         this.canvasEl.style.opacity = handoff.toFixed(3);
+        // The resting body's glass disc dissolves as the camera flies into the spiral
+        this.el.style.setProperty('--fib-disc', (1 - handoff).toFixed(3));
 
         const centerPull = smoothstep(0, 0.82, this.currentProgress);
         const renderX = this.rawX + (vw * 0.5 - this.rawX) * centerPull;
@@ -615,7 +746,7 @@ export class FibonacciCursor {
         const basis = compute3dSpiralBasis(this.currentProgress, this.silenceElapsedSec, this.spinAngle);
 
         // Soft circular horizon blooms smoothly from 19px (exact pointer radius) to >17,000px
-        const fadeRadiusPx = 19 * Math.pow(900, smoothstep(0, 0.62, this.currentProgress));
+        const fadeRadiusPx = 19 * this.bodyScale * Math.pow(900, smoothstep(0, 0.62, this.currentProgress));
         const cullRadiusPx = Math.max(fadeRadiusPx, diag * 6.5);
         const mainWidth = 1.45 + this.currentProgress * 0.7;
 
@@ -673,6 +804,10 @@ export class FibonacciCursor {
         if (this.dollyRafId !== 0) {
             cancelAnimationFrame(this.dollyRafId);
             this.dollyRafId = 0;
+        }
+        if (this.restRafId !== 0) {
+            cancelAnimationFrame(this.restRafId);
+            this.restRafId = 0;
         }
         for (const fn of this.cleanups) fn();
         this.cleanups.length = 0;
