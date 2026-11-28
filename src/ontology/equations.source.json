@@ -52,6 +52,7 @@
   "fabric:simultaneity": "t' = \\gamma\\left(t - \\frac{vx}{c^2}\\right),\\quad \\gamma = \\frac{1}{\\sqrt{1 - \\beta^2}}",
   "fabric:expansion": "\\mathbf{r}_{\\text{phys}}(t) = a(t)\\,\\mathbf{x}_{\\text{comoving}}",
   "fabric:diffusion": "\\langle r^2(t) \\rangle = 6 D t",
+  "fabric:emc2": "E^2=(pc)^2+(m_0c^2)^2",
 
   "wormhole:morris-thorne": "z(r) = \\pm b_0 \\ln\\!\\left(\\frac{r}{b_0} + \\sqrt{\\frac{r^2}{b_0^2} - 1}\\right)",
   "wormhole:ellis": "ds^2 = -c^2 dt^2 + dl^2 + (b_0^2 + l^2)\\,d\\Omega^2",
@@ -68,6 +69,6 @@
   "expansion:timeline": "H^2 = H_0^2\\left(\\Omega_m a^{-3} + \\Omega_\\Lambda\\right)",
 
   "cosmic:web": "\\delta(\\mathbf{x}, t) = \\frac{\\rho(\\mathbf{x}, t) - \\bar{\\rho}}{\\bar{\\rho}}",
-  "cosmic:bao": "r_s = \\int_0^{t_{\\text{rec}}} \\frac{c_s(t)}{a(t)}\\,dt \\approx 147\\text{ Mpc}",
-  "cosmic:emc2": "E^2 = (pc)^2 + (m_0 c^2)^2"
+  "cosmic:zeldovich": "\\mathbf{x}(\\mathbf{q},t)=\\mathbf{q}-D(t)\\,\\nabla_{\\mathbf{q}}\\phi(\\mathbf{q}),\\quad \\frac{\\rho}{\\bar\\rho}=\\prod_{i=1}^{3}\\frac{1}{1-D\\lambda_i}",
+  "cosmic:bao": "r_d=\\int_{z_d}^{\\infty}\\frac{c_s(z)}{H(z)}\\,dz,\\quad c_s=\\frac{c}{\\sqrt{3(1+R)}},\\quad R=\\frac{3\\rho_b}{4\\rho_\\gamma}\\approx 147\\ \\text{Mpc}"
 }
