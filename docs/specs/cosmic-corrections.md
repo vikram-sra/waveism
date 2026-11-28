@@ -1,6 +1,6 @@
 # Correction spec — `cosmic` module (Cosmic Web)
 
-> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ⏳ awaiting maintainer approval
+> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ✅ approved by the maintainer 2026-11-28 (recommended options) · implemented in Phase E
 > **Scope**: `src/scenes/cosmic/*`, `src/physics/cosmology.ts`, the `cosmic` catalog entry and `cosmic*` equation keys; Option A also touches `src/scenes/fabric/fabric.modes.ts`.
 
 ## 1. Verdict

@@ -1,6 +1,6 @@
 # Correction spec — `resonance` module
 
-> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ⏳ awaiting maintainer approval
+> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ✅ approved by the maintainer 2026-11-28 (recommended options) · implemented in Phase E
 > **Scope**: `src/scenes/resonance/*`, `src/physics/quantum.ts` / `relativity.ts`, the `resonance` catalog entry and equation keys.
 
 ## 1. Verdict

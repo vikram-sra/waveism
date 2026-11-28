@@ -127,7 +127,7 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         summary: 'Interactive map of how descriptions build on one another across scales; each link carries its own epistemic tier.',
         symbols: [
             { symbol: 'V', name: 'Concept Vertices', meaning: 'Physical phenomena and theoretical models' },
-            { symbol: 'E', name: 'Causal Edges', meaning: 'Directional emergence and coupling links' },
+            { symbol: 'E', name: 'Concept Edges', meaning: "Directed 'is described in terms of' links, each with its own epistemic tier" },
             { symbol: 'U', name: 'Layout Energy', meaning: 'positions carry no physical meaning' },
         ],
     },

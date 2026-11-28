@@ -1,6 +1,6 @@
 # Correction spec — `wave_theory` module (Epistemic Topology)
 
-> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ⏳ awaiting maintainer approval
+> **Author**: `phd-spec-auditor` agent · 2026-11-28 · **Status**: ✅ approved by the maintainer 2026-11-28 (recommended options) · implemented in Phase E
 > **Scope**: `src/scenes/wave_theory/*`, `src/physics/hamiltonian.ts`, the `wave_theory` catalog entry and equation keys, and the route description in `scripts/prerender-routes.mjs`.
 
 ## 1. Verdict
@@ -92,6 +92,8 @@ The topology mode calls a damped force-directed layout a "Hamiltonian engine" an
 | A2 | `uTime` accumulates realDt·timeScale, so changing the time scale doesn't jump the phase | should |
 
 ### Per-edge tiers (T9)
+> Implementation note: the spec's lists name 5 open_question edges but require 6; Circadian → Consciousness (the one edge both lists omit) is tiered `open_question`, the cautious reading.
+
 8 established, 6 open_question, 6 waveism_metaphor:
 - **open_question:** Entropy → Time Arrow; Decoherence → Time Arrow; Neural → Inference; Neural → Consciousness; Inference → Perception.
 - **waveism_metaphor:** Time Arrow → Neural; Time Arrow → Circadian; Perception → Social; Consciousness → Social; Inference → Memetics; Social → Memetics.

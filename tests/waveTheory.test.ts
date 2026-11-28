@@ -346,10 +346,7 @@ describe('wave_theory scene fuzz & copy', () => {
         expect(meta).toBeDefined();
         expect(meta!.scaleLabel).toBe('Cross-Scale');
         expect(meta!.scaleOrder).toBe(-15);
-        // symbols[1] ("Causal Edges") is not covered by any correction row in the spec; it is
-        // reported back for a copy decision rather than rewritten here.
-        const { symbols, ...rest } = meta!;
-        const text = JSON.stringify([WAVE_THEORY_MODES, rest, symbols[0], symbols[2]]);
+        const text = JSON.stringify([WAVE_THEORY_MODES, meta]);
         for (const banned of [/causal/i, /hamiltonian engine/i, /manifold/i, /supports waveism/i]) {
             expect(text).not.toMatch(banned);
         }
