@@ -1,6 +1,14 @@
+import type { EpistemicTier } from '../ontology/types';
+
 /**
- * Pure TypeScript Velocity-Verlet Hamiltonian Ontology DAG (contiguous layers 0..5).
- * Separates conservative mechanical energy conservation from optional Rayleigh damping.
+ * Force-directed layout of the 15-node concept DAG (contiguous layers 0..5).
+ *
+ *   U(x) = Σ_{i<j} k_C/√(r_ij² + ε²) + Σ_{(a,b)∈E} k_s/2 (r_ab − ℓ_ab)²
+ *        + Σ_i [ λk_w/2 |x_i|² + k_z/2 (z_i − z_L(i))² ],      ẍ = −∇U − γẋ
+ *
+ * Velocity-Verlet substeps with h ≤ 0.025. Damping is applied after the
+ * conservative kick-drift-kick, so γ = 0 is exactly the symplectic integrator.
+ * The layout is a drawing aid: positions and U carry no physical meaning.
  */
 
 export interface OntologyNodeSpec {
@@ -16,11 +24,13 @@ export interface OntologyEdgeSpec {
     target: string;
     restLength: number;
     flow: number;
+    /** Tier of the link "target is described in terms of source". */
+    tier: EpistemicTier;
 }
 
 export const ONTOLOGY_NODES: OntologyNodeSpec[] = [
     { id: 'SPACETIME', label: 'Spacetime', layer: 0, color: '#f8fafc', radius: 1.3 },
-    { id: 'QUANTUM_VACUUM', label: 'Vacuum', layer: 0, color: '#22d3ee', radius: 1.1 },
+    { id: 'QUANTUM_VACUUM', label: 'Vacuum', layer: 1, color: '#22d3ee', radius: 1.1 },
     { id: 'QUANTUM_FIELD', label: 'QFT', layer: 1, color: '#e879f9', radius: 1.0 },
     { id: 'CLASSICAL_FIELD', label: 'Classical', layer: 1, color: '#4ade80', radius: 0.9 },
     { id: 'CAUSALITY', label: 'Causality', layer: 1, color: '#facc15', radius: 0.95 },
@@ -37,27 +47,36 @@ export const ONTOLOGY_NODES: OntologyNodeSpec[] = [
 ];
 
 export const ONTOLOGY_EDGES: OntologyEdgeSpec[] = [
-    { source: 'SPACETIME', target: 'QUANTUM_FIELD', restLength: 7.5, flow: 0.2 },
-    { source: 'SPACETIME', target: 'CAUSALITY', restLength: 7.0, flow: 0.2 },
-    { source: 'QUANTUM_VACUUM', target: 'QUANTUM_FIELD', restLength: 6.5, flow: 0.4 },
-    { source: 'QUANTUM_FIELD', target: 'CLASSICAL_FIELD', restLength: 6.0, flow: 0.8 },
-    { source: 'CAUSALITY', target: 'CLASSICAL_FIELD', restLength: 6.2, flow: 0.3 },
-    { source: 'QUANTUM_FIELD', target: 'DECOHERENCE', restLength: 7.2, flow: 0.9 },
-    { source: 'CLASSICAL_FIELD', target: 'ENTROPY', restLength: 6.8, flow: 0.7 },
-    { source: 'ENTROPY', target: 'TIME_EMERGENCE', restLength: 5.5, flow: 1.0 },
-    { source: 'DECOHERENCE', target: 'TIME_EMERGENCE', restLength: 5.8, flow: 0.8 },
-    { source: 'TIME_EMERGENCE', target: 'NEURAL_DYNAMICS', restLength: 7.5, flow: 0.6 },
-    { source: 'TIME_EMERGENCE', target: 'CIRCADIAN', restLength: 7.2, flow: 0.5 },
-    { source: 'ENTROPY', target: 'NEURAL_DYNAMICS', restLength: 7.8, flow: 0.4 },
-    { source: 'NEURAL_DYNAMICS', target: 'BAYESIAN_BRAIN', restLength: 6.4, flow: 1.0 },
-    { source: 'NEURAL_DYNAMICS', target: 'CONSCIOUSNESS', restLength: 6.2, flow: 0.9 },
-    { source: 'BAYESIAN_BRAIN', target: 'PERCEPTION', restLength: 5.8, flow: 1.0 },
-    { source: 'CIRCADIAN', target: 'CONSCIOUSNESS', restLength: 7.0, flow: 0.3 },
-    { source: 'PERCEPTION', target: 'SOCIAL_NETWORK', restLength: 7.2, flow: 0.8 },
-    { source: 'CONSCIOUSNESS', target: 'SOCIAL_NETWORK', restLength: 7.0, flow: 0.7 },
-    { source: 'BAYESIAN_BRAIN', target: 'MEMETICS', restLength: 7.6, flow: 0.9 },
-    { source: 'SOCIAL_NETWORK', target: 'MEMETICS', restLength: 5.5, flow: 1.0 },
+    { source: 'SPACETIME', target: 'QUANTUM_FIELD', restLength: 7.5, flow: 0.2, tier: 'established' },
+    { source: 'SPACETIME', target: 'CAUSALITY', restLength: 7.0, flow: 0.2, tier: 'established' },
+    // The vacuum is the field's ground state, not its source.
+    { source: 'QUANTUM_FIELD', target: 'QUANTUM_VACUUM', restLength: 6.5, flow: 0.4, tier: 'established' },
+    { source: 'QUANTUM_FIELD', target: 'CLASSICAL_FIELD', restLength: 6.0, flow: 0.8, tier: 'established' },
+    { source: 'CAUSALITY', target: 'CLASSICAL_FIELD', restLength: 6.2, flow: 0.3, tier: 'established' },
+    { source: 'QUANTUM_FIELD', target: 'DECOHERENCE', restLength: 7.2, flow: 0.9, tier: 'established' },
+    { source: 'CLASSICAL_FIELD', target: 'ENTROPY', restLength: 6.8, flow: 0.7, tier: 'established' },
+    { source: 'ENTROPY', target: 'TIME_EMERGENCE', restLength: 5.5, flow: 1.0, tier: 'open_question' },
+    { source: 'DECOHERENCE', target: 'TIME_EMERGENCE', restLength: 5.8, flow: 0.8, tier: 'open_question' },
+    { source: 'TIME_EMERGENCE', target: 'NEURAL_DYNAMICS', restLength: 7.5, flow: 0.6, tier: 'waveism_metaphor' },
+    { source: 'TIME_EMERGENCE', target: 'CIRCADIAN', restLength: 7.2, flow: 0.5, tier: 'waveism_metaphor' },
+    { source: 'ENTROPY', target: 'NEURAL_DYNAMICS', restLength: 7.8, flow: 0.4, tier: 'established' },
+    { source: 'NEURAL_DYNAMICS', target: 'BAYESIAN_BRAIN', restLength: 6.4, flow: 1.0, tier: 'open_question' },
+    { source: 'NEURAL_DYNAMICS', target: 'CONSCIOUSNESS', restLength: 6.2, flow: 0.9, tier: 'open_question' },
+    { source: 'BAYESIAN_BRAIN', target: 'PERCEPTION', restLength: 5.8, flow: 1.0, tier: 'open_question' },
+    // Not named in the spec's per-edge lists; open_question is the only reading consistent
+    // with the spec's 8 / 6 / 6 counts (and the conservative one). Pending maintainer confirmation.
+    { source: 'CIRCADIAN', target: 'CONSCIOUSNESS', restLength: 7.0, flow: 0.3, tier: 'open_question' },
+    { source: 'PERCEPTION', target: 'SOCIAL_NETWORK', restLength: 7.2, flow: 0.8, tier: 'waveism_metaphor' },
+    { source: 'CONSCIOUSNESS', target: 'SOCIAL_NETWORK', restLength: 7.0, flow: 0.7, tier: 'waveism_metaphor' },
+    { source: 'BAYESIAN_BRAIN', target: 'MEMETICS', restLength: 7.6, flow: 0.9, tier: 'waveism_metaphor' },
+    { source: 'SOCIAL_NETWORK', target: 'MEMETICS', restLength: 5.5, flow: 1.0, tier: 'waveism_metaphor' },
 ];
+
+/** Largest Verlet substep; `step(dt)` splits dt into n = ⌈dt/h⌉ ≤ MAX_SUBSTEPS equal pieces. */
+export const LAYOUT_MAX_SUBSTEP = 0.025;
+export const LAYOUT_MAX_SUBSTEPS = 6;
+/** Layout counts as settled once KE falls below this after a step. */
+export const LAYOUT_SETTLED_KE = 1e-8;
 
 export class HamiltonianDagSystem {
     readonly count = ONTOLOGY_NODES.length;
@@ -67,6 +86,12 @@ export class HamiltonianDagSystem {
     readonly acc = new Float64Array(this.count * 3);
     readonly targetZ = new Float64Array(this.count);
     readonly edgeIndices: Array<[number, number, number]> = [];
+    readonly edgeTiers: EpistemicTier[] = [];
+
+    /** Layout time advanced by `step`, summed over substeps. */
+    time = 0;
+    /** Substeps used by the most recent `step` call. */
+    lastSubsteps = 0;
 
     private readonly kCoulomb = 110.0;
     private readonly softSq = 9.0;
@@ -74,6 +99,8 @@ export class HamiltonianDagSystem {
     private readonly kWell = 0.08;
     private readonly kLayerZ = 0.25;
     private initialEnergy = 0;
+    private accLambda = 1.0;
+    private settled = false;
 
     constructor() {
         const idToIndex = new Map(ONTOLOGY_NODES.map((n, i) => [n.id, i]));
@@ -82,12 +109,13 @@ export class HamiltonianDagSystem {
             const b = idToIndex.get(e.target);
             if (a !== undefined && b !== undefined) {
                 this.edgeIndices.push([a, b, e.restLength]);
+                this.edgeTiers.push(e.tier);
             }
         }
         this.reset();
     }
 
-    reset(): void {
+    reset(gravityStrength = 1.0): void {
         const byLayer = new Map<number, number[]>();
         ONTOLOGY_NODES.forEach((n, idx) => {
             const arr = byLayer.get(n.layer) ?? [];
@@ -107,9 +135,21 @@ export class HamiltonianDagSystem {
             });
         }
         this.vel.fill(0);
-        this.computeForces(1.0);
-        for (let i = 0; i < this.acc.length; i++) this.acc[i] = this.force[i];
-        this.initialEnergy = this.totalEnergy(1.0);
+        this.time = 0;
+        this.lastSubsteps = 0;
+        this.rebaseEnergy(gravityStrength);
+    }
+
+    /**
+     * Re-evaluate forces at strength λ and take the current energy as E₀.
+     * Call whenever λ changes, so "dissipated" measures damping only, not the slider.
+     */
+    rebaseEnergy(gravityStrength = 1.0): void {
+        this.computeForces(gravityStrength);
+        this.acc.set(this.force);
+        this.accLambda = gravityStrength;
+        this.initialEnergy = this.totalEnergy(gravityStrength);
+        this.settled = false;
     }
 
     private computeForces(gravityStrength: number): void {
@@ -157,31 +197,52 @@ export class HamiltonianDagSystem {
         }
     }
 
+    /** Advance the layout by exactly dt using n = ⌈dt/0.025⌉ (≤ 6) equal Verlet substeps. */
     step(dt: number, gravityStrength = 1.0, damping = 0): void {
-        if (dt <= 0) return;
-        const h = Math.min(0.025, dt);
+        this.lastSubsteps = 0;
+        if (!(dt > 0) || !Number.isFinite(dt)) return;
+        if (gravityStrength !== this.accLambda) {
+            this.computeForces(gravityStrength);
+            this.acc.set(this.force);
+            this.accLambda = gravityStrength;
+        }
+        // −1e-9 keeps exact multiples (0.05 / 0.025) from rounding up to an extra substep
+        const n = Math.max(1, Math.min(LAYOUT_MAX_SUBSTEPS, Math.ceil(dt / LAYOUT_MAX_SUBSTEP - 1e-9)));
+        const h = dt / n;
+        for (let s = 0; s < n; s++) {
+            this.verletStep(h, gravityStrength, damping);
+            this.time += h;
+        }
+        this.lastSubsteps = n;
+        this.settled = this.kineticEnergy() < LAYOUT_SETTLED_KE;
+    }
+
+    private verletStep(h: number, gravityStrength: number, damping: number): void {
         const { count, pos, vel, acc, force } = this;
 
-        // Stage 1: Half-step velocity & full-step position (Velocity-Verlet)
         for (let i = 0; i < count * 3; i++) {
             vel[i] += 0.5 * acc[i] * h;
             pos[i] += vel[i] * h;
         }
 
-        // Stage 2: Recompute conservative forces at new positions
         this.computeForces(gravityStrength);
         for (let i = 0; i < count * 3; i++) {
             acc[i] = force[i];
             vel[i] += 0.5 * acc[i] * h;
         }
 
-        // Optional Rayleigh viscous damping applied post-Verlet so undamped mode is strictly symplectic
+        // Viscous damping applied after the conservative update so γ = 0 stays symplectic
         if (damping > 0) {
             const decay = Math.exp(-damping * h);
             for (let i = 0; i < vel.length; i++) {
                 vel[i] *= decay;
             }
         }
+    }
+
+    /** True once a step has left KE below 1e-8; cleared by reset / rebaseEnergy. */
+    isSettled(): boolean {
+        return this.settled;
     }
 
     kineticEnergy(): number {
@@ -222,6 +283,17 @@ export class HamiltonianDagSystem {
 
     totalEnergy(gravityStrength = 1.0): number {
         return this.kineticEnergy() + this.potentialEnergy(gravityStrength);
+    }
+
+    /** E₀ as of the last reset / rebaseEnergy. U > 0 everywhere, so E₀ > 0. */
+    get baselineEnergy(): number {
+        return this.initialEnergy;
+    }
+
+    /** (E₀ − E)/E₀: fraction of the layout energy removed by damping since the last rebase. */
+    dissipatedFraction(gravityStrength = 1.0): number {
+        const e0 = Math.max(1e-9, Math.abs(this.initialEnergy));
+        return (this.initialEnergy - this.totalEnergy(gravityStrength)) / e0;
     }
 
     relativeEnergyDrift(gravityStrength = 1.0): number {

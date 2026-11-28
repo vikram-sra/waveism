@@ -3,7 +3,7 @@
   "uncertainty": "\\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
   "quantum": "i\\hbar \\frac{\\partial \\psi}{\\partial t} = \\hat{H}\\psi",
   "resonance": "\\nabla^2 \\psi - \\frac{1}{c^2}\\frac{\\partial^2 \\psi}{\\partial t^2} = 0",
-  "wave_theory": "G = (V, E, \\Phi)",
+  "wave_theory": "G = (V, E),\\quad E \\subseteq V \\times V \\ \\text{acyclic}",
   "chaos": "\\dot{x} = \\sigma(y - x),\\; \\dot{y} = x(\\rho - z) - y,\\; \\dot{z} = xy - \\beta z",
   "arrow": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
   "fabric": "ds^2 = -c^2 dt^2 + dx^2 + dy^2 + dz^2",
@@ -41,9 +41,9 @@
   "resonance:pilot": "\\mathbf{v}(\\mathbf{x},t) = \\frac{\\hbar}{m}\\operatorname{Im}\\!\\left(\\frac{\\nabla\\psi}{\\psi}\\right)",
   "resonance:neural": "\\dot{\\theta}_i = \\omega_i + \\frac{K}{N}\\sum_{j=1}^N \\sin(\\theta_j - \\theta_i),\\quad R e^{i\\psi} = \\frac{1}{N}\\sum_j e^{i\\theta_j}",
 
-  "wave_theory:topology": "G = (V, E, \\Phi),\\quad H = T + V",
-  "wave_theory:qft": "\\hat{\\psi}(x,t) = \\int \\frac{d^3k}{(2\\pi)^3}\\left(a_k e^{-ik\\cdot x} + a_k^\\dagger e^{ik\\cdot x}\\right)",
-  "wave_theory:bohmian": "i\\hbar\\partial_t\\psi = -\\frac{\\hbar^2}{2m}\\nabla^2\\psi + V\\psi,\\quad \\dot{\\mathbf{x}} = \\frac{\\nabla S}{m}",
+  "wave_theory:topology": "U(\\mathbf{x}) = \\sum_{i<j}\\frac{k_C}{\\sqrt{r_{ij}^2+\\varepsilon^2}} + \\sum_{(a,b)\\in E}\\tfrac{k_s}{2}(r_{ab}-\\ell_{ab})^2 + \\sum_i\\Big[\\tfrac{\\lambda k_w}{2}|\\mathbf{x}_i|^2 + \\tfrac{k_z}{2}(z_i - z_{L(i)})^2\\Big],\\quad \\ddot{\\mathbf{x}}_i = -\\nabla_i U - \\gamma\\dot{\\mathbf{x}}_i",
+  "wave_theory:qft": "\\hat{\\phi}(x) = \\int\\!\\frac{d^3k}{(2\\pi)^3}\\frac{1}{\\sqrt{2\\omega_k}}\\left(a_{\\mathbf{k}}e^{-ik\\cdot x} + a_{\\mathbf{k}}^\\dagger e^{ik\\cdot x}\\right),\\quad \\omega_k = \\sqrt{|\\mathbf{k}|^2+\\mu^2}",
+  "wave_theory:bohmian": "i\\hbar\\,\\partial_t\\psi = -\\frac{\\hbar^2}{2m}\\partial_x^2\\psi,\\quad \\dot{x} = \\frac{\\hbar}{m}\\operatorname{Im}\\frac{\\partial_x\\psi}{\\psi}",
 
   "arrow:entropy": "S = k_B \\ln \\Omega,\\quad \\Delta S_{\\text{univ}} \\ge 0",
   "arrow:demon": "\\Delta S_{\\text{erase}} \\ge k_B \\ln 2",
