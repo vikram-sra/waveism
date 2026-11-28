@@ -41,10 +41,31 @@ export interface MotionNodeOutput {
     spinPhase: number;
 }
 
+/** On-screen node geometry in CSS px at perspective scale 1 (sphere diameter, label block, glyph width). */
+export interface NodeMetrics {
+    spherePx: number;
+    labelHPx: number;
+    glyphPx: number;
+}
+
+/** Sphere diameter for a viewport: 74 px, 56 px on narrow screens, 46 px on short narrow screens. */
+export function sphereSizeFor(viewportW: number, viewportH: number): number {
+    if (viewportW > 640) return 74;
+    return viewportH < 720 ? 46 : 56;
+}
+
+export function nodeMetricsFor(viewportW: number, viewportH: number): NodeMetrics {
+    const spherePx = sphereSizeFor(viewportW, viewportH);
+    const k = spherePx / 74;
+    return { spherePx, labelHPx: 22 + 11 * k, glyphPx: 4.6 + 3.3 * k };
+}
+
 /** Physical scale of a module: log10(metres), or scale-free (applies at every scale). */
 export interface ScaleInfo {
     scaleOrder: number;
     scaleFree: boolean;
+    /** Characters in the sphere's title label, used to keep labels apart. */
+    labelChars?: number;
 }
 
 export interface ScreenPoint {
@@ -83,6 +104,7 @@ interface Body {
     /** Position along the ruler, 0 = smallest scale, 1 = largest. */
     t: number;
     scaleOrder: number;
+    labelChars: number;
     x: number;
     y: number;
     z: number;
@@ -120,8 +142,12 @@ interface AtlasFrame {
     ringRz: number;
     ringTy: number;
     pivotY: number;
-    minSepX: number;
-    minSepY: number;
+    /** Sphere radius, label block height, title glyph width and clearance, in local units at depth 0. */
+    nodeR: number;
+    labelH: number;
+    glyphW: number;
+    clearance: number;
+    camDist: number;
     probeRadius: number;
 }
 
@@ -162,6 +188,20 @@ export function createDefaultCameraBasis(viewportW = 1280, viewportH = 720): Cam
 
 const DEFAULT_DOLLY: DollyFieldInput = { progress: 0, ndcX: 0, ndcY: 0 };
 
+/** Stiffness of the node-box separation (per unit of overlap), against the layout springs (k = 3.2). */
+const BOX_PUSH = 36;
+
+/** Near spheres render up to ~20 % larger than at depth 0; ruler clearances allow for it. */
+const RULER_PERSP_SLACK = 1.2;
+
+/** A fixed screen rectangle (CSS px, viewport coordinates) that spheres keep away from. */
+export interface ScreenObstacle {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
 /** Blend between even (rank) spacing and true log spacing along the ruler. */
 const LOG_BLEND_LANDSCAPE = 0.5;
 const LOG_BLEND_PORTRAIT = 0.2;
@@ -179,6 +219,7 @@ const LOG_BLEND_PORTRAIT = 0.2;
 export class Page1MotionSystem {
     private bodies: Body[] = [];
     private hoveredId: string | null = null;
+    private obstacles: ScreenObstacle[] = [];
     private vertical = false;
 
     private probeActive = false;
@@ -208,6 +249,7 @@ export class Page1MotionSystem {
                 id,
                 scaleOrder: info?.scaleOrder ?? i,
                 scaleFree: info?.scaleFree ?? false,
+                labelChars: info?.labelChars ?? 10,
                 order: i,
             };
         });
@@ -220,7 +262,15 @@ export class Page1MotionSystem {
         const spanE = Math.max(1e-6, maxE - minE);
         const blend = this.vertical ? LOG_BLEND_PORTRAIT : LOG_BLEND_LANDSCAPE;
 
-        const makeBody = (id: string, kind: Body['kind'], rank: number, t: number, scaleOrder: number, i: number): Body => {
+        const makeBody = (
+            id: string,
+            kind: Body['kind'],
+            rank: number,
+            t: number,
+            scaleOrder: number,
+            labelChars: number,
+            i: number,
+        ): Body => {
             const dispAz = (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.75;
             const rawDx = Math.cos(dispAz) + (rand() - 0.5) * 0.35;
             const rawDy = Math.sin(dispAz) + (rand() - 0.5) * 0.35;
@@ -232,6 +282,7 @@ export class Page1MotionSystem {
                 rank,
                 t,
                 scaleOrder,
+                labelChars,
                 x: 0,
                 y: 0,
                 z: 0,
@@ -258,13 +309,18 @@ export class Page1MotionSystem {
             const rankT = nAxis > 1 ? rank / (nAxis - 1) : 0.5;
             const logT = (e.scaleOrder - minE) / spanE;
             const t = rankT * (1 - blend) + logT * blend;
-            return makeBody(e.id, 'axis', rank, t, e.scaleOrder, i++);
+            return makeBody(e.id, 'axis', rank, t, e.scaleOrder, e.labelChars, i++);
         });
-        const freeBodies = freeEntries.map((e, rank) => makeBody(e.id, 'free', rank, 0.5, e.scaleOrder, i++));
+        const freeBodies = freeEntries.map((e, rank) => makeBody(e.id, 'free', rank, 0.5, e.scaleOrder, e.labelChars, i++));
 
         this.bodies = [...axisBodies, ...freeBodies];
         this.knots = axisBodies.map((b) => ({ e: b.scaleOrder, t: b.t }));
         this.lastFrame = null;
+    }
+
+    /** Screen areas (e.g. the intro text) that the layout keeps clear of spheres and labels. */
+    setObstacles(obstacles: ScreenObstacle[]): void {
+        this.obstacles = obstacles.filter((o) => o.right > o.left && o.bottom > o.top);
     }
 
     setHoveredId(id: string | null): void {
@@ -323,9 +379,18 @@ export class Page1MotionSystem {
         const pxU = (2 * halfH) / Math.max(1, cam.viewportH);
         const vertical = cam.aspect < 0.95;
         const hasFree = this.bodies.some((b) => b.kind === 'free');
+        // Rendered node geometry, shared with ScaleAtlasHome so layout and DOM agree
+        const m = nodeMetricsFor(cam.viewportW, cam.viewportH);
+        const node = {
+            nodeR: (m.spherePx / 2 + 4) * pxU,
+            labelH: m.labelHPx * pxU,
+            glyphW: m.glyphPx * pxU,
+            clearance: 8 * pxU,
+            camDist,
+        };
 
         if (vertical) {
-            const axisTop = hasFree ? halfH * 0.1 : halfH * 0.6;
+            const axisTop = hasFree ? -halfH * 0.03 : halfH * 0.6;
             return {
                 vertical,
                 halfW,
@@ -337,13 +402,12 @@ export class Page1MotionSystem {
                 zig: Math.min(halfW * 0.42, 150 * pxU),
                 depthAmp: 3.2,
                 ringCx: 0,
-                ringCy: halfH * 0.47,
+                ringCy: halfH * 0.52,
                 ringRx: Math.min(halfW * 0.62, 260 * pxU),
                 ringRz: 3.0,
                 ringTy: halfH * 0.14,
                 pivotY: -halfH * 0.1,
-                minSepX: 96 * pxU,
-                minSepY: 86 * pxU,
+                ...node,
                 probeRadius: 120 * pxU,
             };
         }
@@ -366,10 +430,23 @@ export class Page1MotionSystem {
             ringRz: 4.2,
             ringTy: halfH * 0.17,
             pivotY: (axisY + halfH * 0.32) * 0.5,
-            minSepX: 132 * pxU,
-            minSepY: 96 * pxU,
+            ...node,
             probeRadius: 150 * pxU,
         };
+    }
+
+    /**
+     * Projected screen-plane extent of a node (sphere + label below it), in local units at depth 0.
+     * Uses the same perspective as the renderer, so near and far nodes are compared where they
+     * actually land on screen.
+     */
+    private nodeBox(f: AtlasFrame, b: Body): { cx: number; halfW: number; top: number; bottom: number } {
+        const pf = f.camDist / Math.max(6, f.camDist - b.z);
+        const size = clamp(pf, 0.5, 2) * b.hoverScale;
+        const r = f.nodeR * size;
+        const halfW = Math.max(r, ((b.labelChars * f.glyphW) / 2 + 4 * (f.nodeR / 41)) * size);
+        const cy = b.y * pf;
+        return { cx: b.x * pf, halfW, top: cy + r, bottom: cy - r - f.labelH * size };
     }
 
     /** Rotate a local point about the atlas pivot by the current pointer-relative yaw/pitch. */
@@ -429,9 +506,20 @@ export class Page1MotionSystem {
         if (b.kind === 'axis') {
             const p = this.axisPoint(f, b.t);
             const side = b.rank % 2 === 0 ? 1 : -1;
-            const zig = side * f.zig * (1 + 0.1 * Math.sin(elapsed * 0.4 + b.phase));
             const z = this.axisDepth(f, b.t);
-            return f.vertical ? { x: p.x + zig, y: p.y, z } : { x: p.x, y: p.y + zig, z };
+            const breathe = 1 + 0.06 * Math.sin(elapsed * 0.4 + b.phase);
+            if (f.vertical) {
+                // Ruler is vertical: the label hangs below the sphere, so clear it by half the label width
+                const halfLabel = Math.max(f.nodeR, (b.labelChars * f.glyphW) / 2) * RULER_PERSP_SLACK;
+                const zig = Math.max(f.zig, halfLabel + f.clearance * 1.5) * breathe;
+                return { x: p.x + side * zig, y: p.y, z };
+            }
+            // Ruler is horizontal: a sphere above it must lift its whole label clear of the line;
+            // a sphere below only needs its own disc clear
+            const above = (f.nodeR + f.labelH) * RULER_PERSP_SLACK + f.clearance * 1.5;
+            const below = f.nodeR * RULER_PERSP_SLACK + f.clearance * 2.5;
+            const zig = (side > 0 ? Math.max(f.zig, above) : Math.max(f.zig * 0.75, below)) * breathe;
+            return { x: p.x, y: p.y + side * zig, z };
         }
         const phi = (b.rank / Math.max(1, freeCount)) * Math.PI * 2 + elapsed * 0.06;
         return {
@@ -490,6 +578,19 @@ export class Page1MotionSystem {
         const activity = this.probeStrength * (0.6 + 0.4 * clamp(gravity.motionEnergy * 2, 0, 1));
         const locks = new Map<string, number>();
 
+        // The first frame (and any layout reset) pre-relaxes for ~3 simulated seconds, so the very
+        // first picture already has labels separated instead of snapping in over the next second
+        // Obstacles in local units at depth 0 (y up), matching nodeBox's projected coordinates
+        const pxToLocal = (2 * f.halfH) / Math.max(1, cam.viewportH);
+        const obstacleBoxes = this.obstacles.map((o) => ({
+            l: (o.left - cam.viewportW / 2) * pxToLocal,
+            r: (o.right - cam.viewportW / 2) * pxToLocal,
+            t: (cam.viewportH / 2 - o.top) * pxToLocal,
+            b: (cam.viewportH / 2 - o.bottom) * pxToLocal,
+        }));
+        const relaxSteps = firstFrame ? 180 : 1;
+        for (let pass = 0; pass < relaxSteps; pass++) {
+        const stepDt = firstFrame ? 1 / 60 : dt;
         for (let i = 0; i < this.bodies.length; i++) {
             const b = this.bodies[i];
             const isHovered = this.hoveredId === b.id && dollyProg < 0.05;
@@ -506,31 +607,48 @@ export class Page1MotionSystem {
             ideal.y -= pdy * 0.14 * pull;
             locks.set(b.id, isHovered ? 1 : clamp(pull * 1.1, 0, 1));
 
-            if (firstFrame) {
+            if (firstFrame && pass === 0) {
                 b.x = ideal.x;
                 b.y = ideal.y;
                 b.z = ideal.z;
             }
 
             const kSpring = isHovered ? 0.6 : 3.2;
-            let ax = (ideal.x - b.x) * kSpring;
-            let ay = (ideal.y - b.y) * kSpring;
+            // Ruler spheres hold their offset from the ruler firmly, so a crowded neighbour pushes
+            // along the ruler (or moves a free-ring sphere) instead of shoving a label onto the line
+            const kAcross = b.kind === 'axis' && !isHovered ? kSpring * 3.5 : kSpring;
+            let ax = (ideal.x - b.x) * (f.vertical ? kAcross : kSpring);
+            let ay = (ideal.y - b.y) * (f.vertical ? kSpring : kAcross);
             let az = (ideal.z - b.z) * kSpring;
 
-            // Screen-plane separation so spheres and their labels never sit on top of each other
+            // Screen-plane separation of whole nodes: each is a box from the sphere's top down to the
+            // bottom of its label, as wide as the wider of the two, scaled by its perspective
+            const boxB = this.nodeBox(f, b);
+            for (const ob of obstacleBoxes) {
+                const ox = Math.min(boxB.cx + boxB.halfW, ob.r) - Math.max(boxB.cx - boxB.halfW, ob.l) + f.clearance;
+                const oy = Math.min(boxB.top, ob.t) - Math.max(boxB.bottom, ob.b) + f.clearance;
+                if (ox > 0 && oy > 0) {
+                    if (ox < oy) ax += (boxB.cx < (ob.l + ob.r) / 2 ? -1 : 1) * ox * BOX_PUSH;
+                    else ay += ((boxB.top + boxB.bottom) / 2 < (ob.t + ob.b) / 2 ? -1 : 1) * oy * BOX_PUSH;
+                }
+            }
             for (let j = 0; j < this.bodies.length; j++) {
                 if (i === j) continue;
                 const o = this.bodies[j];
                 const dx = b.x - o.x;
                 const dy = b.y - o.y;
-                const nx = dx / f.minSepX;
-                const ny = dy / f.minSepY;
-                const d2 = nx * nx + ny * ny;
-                if (d2 < 1 && d2 > 1e-8) {
-                    const d = Math.sqrt(d2);
-                    const push = ((1 - d) / d) * 26.0;
-                    ax += nx * push * f.minSepX;
-                    ay += ny * push * f.minSepY;
+                const boxO = this.nodeBox(f, o);
+                const sdx = boxB.cx - boxO.cx;
+                const ox = boxB.halfW + boxO.halfW + f.clearance - Math.abs(sdx);
+                const oy = Math.min(boxB.top, boxO.top) - Math.max(boxB.bottom, boxO.bottom) + f.clearance;
+                if (ox > 0 && oy > 0) {
+                    // Resolve along the axis of least penetration, like a box collision
+                    if (ox < oy) {
+                        ax += (sdx !== 0 ? Math.sign(sdx) : i < j ? -1 : 1) * ox * BOX_PUSH;
+                    } else {
+                        const dc = (boxB.top + boxB.bottom) / 2 - (boxO.top + boxO.bottom) / 2;
+                        ay += (dc !== 0 ? Math.sign(dc) : i < j ? -1 : 1) * oy * BOX_PUSH;
+                    }
                 }
                 if (dollyProg > 0.01) {
                     const dz = b.z - o.z;
@@ -545,17 +663,18 @@ export class Page1MotionSystem {
                 }
             }
 
-            const damp = Math.exp(-(isHovered ? 6.0 : 3.4) * dt);
-            b.vx = (b.vx + ax * dt) * damp;
-            b.vy = (b.vy + ay * dt) * damp;
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
+            const damp = Math.exp(-(isHovered ? 6.0 : 3.4) * stepDt);
+            b.vx = (b.vx + ax * stepDt) * damp;
+            b.vy = (b.vy + ay * stepDt) * damp;
+            b.x += b.vx * stepDt;
+            b.y += b.vy * stepDt;
             // Depth tracks the wave tightly (it carries the 3D read); only the dolly repulsion is dynamic
-            b.vz = (b.vz + (az - (ideal.z - b.z) * kSpring) * dt) * damp;
-            b.z += (ideal.z - b.z) * (1 - Math.exp(-8 * dt)) + b.vz * dt;
+            b.vz = (b.vz + (az - (ideal.z - b.z) * kSpring) * stepDt) * damp;
+            b.z += (ideal.z - b.z) * (1 - Math.exp(-8 * stepDt)) + b.vz * stepDt;
 
             const targetHover = isHovered ? 1.24 : 1.0;
-            b.hoverScale += (targetHover - b.hoverScale) * (1 - Math.exp(-6.0 * dt));
+            b.hoverScale += (targetHover - b.hoverScale) * (1 - Math.exp(-6.0 * stepDt));
+        }
         }
 
         this.lastFrame = f;
@@ -605,7 +724,7 @@ export class Page1MotionSystem {
 
             const signalLock = locks.get(b.id) ?? 0;
             const depthNorm = clamp((32 - p.depth) / 12, 0, 1);
-            const baseOpacity = clamp(0.58 + 0.42 * depthNorm + signalLock * 0.2, 0.28, 1);
+            const baseOpacity = clamp(0.74 + 0.26 * depthNorm + signalLock * 0.2, 0.28, 1);
             // Spheres dissolve completely as the Fibonacci spiral zoom takes over
             const u = clamp((dollyProg - 0.04) / 0.4, 0, 1);
             const spiralFade = 1 - u * u * (3 - 2 * u);

@@ -19,6 +19,7 @@ Read `AGENTS.md` first; its *Invariants* are your checklist. Determine the chang
    - `node scripts/verify-budgets.mjs`
    - `node run.mjs verify`
    - `npm run agents:check`
+   - `npm run e2e` (after the build; Playwright browser tests — layout, label overlap, routes, screenshots)
 2. **Static audit of the diff** against the invariants:
    - Time: any hardcoded per-frame step, `Date.now()` integration, or frame-rate-dependent damping?
    - Lifecycle: every `new THREE.*Geometry/*Material/*Texture` tracked by the scene's `DisposableRegistry`? Released before rebuild (incl. `setParam`)? `isSettled()` honest? `ctx.wake()` after state changes?
@@ -40,6 +41,7 @@ Gates
 - budgets: shell=… three=… initial=… maxScene=…  PASS/FAIL
 - source guards (run.mjs verify): PASS/FAIL
 - agents:check: PASS/FAIL
+- e2e: N passed / M failed / K skipped (skipped = no baseline for this OS)
 
 Findings (most severe first)
 1. [blocker|major|minor] file:line — what is wrong — evidence — which invariant

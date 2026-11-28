@@ -5,7 +5,8 @@ import { EPISTEMIC_META, MODULE_CATALOG, getEquationMathML } from '../ontology/c
 import type { WaveManifoldScene } from '../scenes/home/WaveManifoldScene';
 import type { FibonacciCursor } from './FibonacciCursor';
 import { nearestScaleReference, type ScaleReference } from '../ontology/scaleReferences';
-import { Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
+import { nodeMetricsFor, sphereSizeFor, Page1MotionSystem, type CameraBasis, type ScaleGuides, type ScaleInfo } from './motionSystem';
+import { FREEZE_MODE } from './freezeMode';
 import { drawSphereTotem } from './sphereTotems';
 
 export interface HomeShellHandlers {
@@ -18,7 +19,13 @@ interface SphereDomEntry {
     accentHex: string;
     el: HTMLAnchorElement;
     ctx2d: CanvasRenderingContext2D | null;
+    /** On-screen sphere diameter (CSS px) at perspective scale 1. */
     logicalSize: number;
+    /** Diameter the node is actually laid out and drawn at (logicalSize × SPHERE_SUPERSAMPLE). */
+    drawSize: number;
+    /** Distance from the node's top edge to its sphere centre, in unscaled node px. */
+    anchorY: number;
+    tier: ModuleTier;
     lastPhase: number;
     lastLock: number;
 }
@@ -72,7 +79,10 @@ export function isScaleFree(scaleLabel: string): boolean {
 
 export function buildScaleInfo(): Map<string, ScaleInfo> {
     return new Map(
-        MODULE_CATALOG.map((m) => [m.id, { scaleOrder: m.scaleOrder, scaleFree: isScaleFree(m.scaleLabel) }]),
+        MODULE_CATALOG.map((m) => [
+            m.id,
+            { scaleOrder: m.scaleOrder, scaleFree: isScaleFree(m.scaleLabel), labelChars: m.title.length },
+        ]),
     );
 }
 
@@ -111,12 +121,52 @@ function setText(el: Element, text: string): void {
     if (el.textContent !== text) el.textContent = text;
 }
 
+const SUPERSCRIPT_RUN = /[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/g;
+const FROM_SUPERSCRIPT: Record<string, string> = {
+    '⁻': '−', '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+};
+const plainDigits = (run: string) => [...run].map((ch) => FROM_SUPERSCRIPT[ch] ?? ch).join('');
+
+/**
+ * The bundled mono font subset has no superscript digits (U+2070–2079) or ⁻, so they fall back to
+ * another font and read as "10-³s". Render them as real superscripts set in the font's own digits.
+ */
+export function superscriptHtml(text: string): string {
+    return text.replace(SUPERSCRIPT_RUN, (run) => `<sup>${plainDigits(run)}</sup>`);
+}
+
+/** SVG equivalent of superscriptHtml: rebuilds the text's children only when the string changes. */
+function setSciText(el: SVGElement, text: string): void {
+    if (el.dataset.sci === text) return;
+    el.dataset.sci = text;
+    el.replaceChildren();
+    let last = 0;
+    for (const m of text.matchAll(SUPERSCRIPT_RUN)) {
+        if (m.index! > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+        const sup = document.createElementNS(SVG_NS, 'tspan');
+        sup.setAttribute('baseline-shift', 'super');
+        sup.setAttribute('font-size', '72%');
+        sup.textContent = plainDigits(m[0]);
+        el.appendChild(sup);
+        last = m.index! + m[0].length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
+
 /** Grow or shrink a group's children to exactly n, reusing existing nodes. */
 function pool(group: Element, n: number, make: () => SVGElement): SVGElement[] {
     while (group.childElementCount < n) make();
     while (group.childElementCount > n) group.lastElementChild!.remove();
     return Array.from(group.children) as SVGElement[];
 }
+
+type ModuleTier = (typeof MODULE_CATALOG)[number]['epistemicTier'];
+
+/**
+ * Sphere nodes are laid out and drawn this many times larger than their on-screen size and scaled
+ * down by the per-frame transform. Covers the largest perspective × hover scale (~1.6) crisply.
+ */
+const SPHERE_SUPERSAMPLE = 1.6;
 
 /** How long the intro title stays on screen before fading away. */
 const HERO_VISIBLE_MS = 6000;
@@ -215,7 +265,7 @@ export class ScaleAtlasHome {
             <div class="wave-whisper" id="wave-whisper" aria-live="polite"></div>
         `;
 
-        const heroTimer = window.setTimeout(() => {
+        const heroTimer = FREEZE_MODE ? 0 : window.setTimeout(() => {
             this.root.querySelector('#home-hero')?.classList.add('retired');
         }, HERO_VISIBLE_MS);
         this.cleanups.push(() => window.clearTimeout(heroTimer));
@@ -296,7 +346,10 @@ export class ScaleAtlasHome {
             else if (!this.renderer.isPaused()) this.startMotionLoop();
         };
 
-        const onResize = () => this.renderNodes();
+        const onResize = () => {
+            this.updateObstacles();
+            this.renderNodes();
+        };
 
         window.addEventListener('pointermove', onPointerMove, { passive: true });
         document.addEventListener('pointerout', onPointerOut);
@@ -319,6 +372,7 @@ export class ScaleAtlasHome {
             this.layoutSeed,
             this.scaleInfo,
         );
+        this.updateObstacles();
         this.renderNodes();
     }
 
@@ -435,7 +489,10 @@ export class ScaleAtlasHome {
                 out.screenY > camBasis.viewportH + offMargin;
 
             const style = sp.el.style;
-            style.transform = `translate3d(${out.screenX.toFixed(1)}px, ${out.screenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${out.scale.toFixed(3)})`;
+            // Nodes are laid out SPHERE_SUPERSAMPLE× larger and only ever scaled down, so the compositor
+            // never magnifies a rasterised layer (which is what made spheres and labels look soft)
+            // Sphere centre (not the node box, which includes the label) lands on the projected point
+            style.transform = `translate3d(${out.screenX.toFixed(1)}px, ${out.screenY.toFixed(1)}px, 0) scale(${(out.scale / SPHERE_SUPERSAMPLE).toFixed(4)}) translate(-50%, ${(-sp.anchorY).toFixed(1)}px)`;
             style.opacity = out.opacity.toFixed(3);
             style.visibility = out.opacity < 0.01 ? 'hidden' : '';
             style.pointerEvents = offscreen || dolly.dollyProgress > 0.15 ? 'none' : 'auto';
@@ -450,7 +507,7 @@ export class ScaleAtlasHome {
                 out.opacity > 0.01 &&
                 (Math.abs(out.spinPhase - sp.lastPhase) > 0.012 || Math.abs(out.signalLock - sp.lastLock) > 0.02)
             ) {
-                drawSphereTotem(sp.ctx2d, sp.id, sp.accentHex, sp.logicalSize, out.spinPhase, out.signalLock);
+                drawSphereTotem(sp.ctx2d, sp.id, sp.accentHex, sp.drawSize, out.spinPhase, out.signalLock, { tier: sp.tier });
                 sp.lastPhase = out.spinPhase;
                 sp.lastLock = out.signalLock;
             }
@@ -592,34 +649,59 @@ export class ScaleAtlasHome {
             {
                 p: guides.axis[guides.axis.length - 1],
                 side: guides.endSide,
-                name: 'COSMIC WEB',
+                // The Cosmic Web sphere is tethered right at this end, so naming it again reads as a typo
+                name: '',
                 exponent: guides.maxExponent,
                 isStart: false,
             },
         ];
+        // Approximate on-screen boxes of every sphere + its label (sphere on top, two text lines below)
+        const nm = nodeMetricsFor(vw, vh);
+        const nodeBoxes = coords.map((c) => {
+            const sp = this.spheres.get(c.id);
+            const r = (nm.spherePx / 2 + 4) * c.scale;
+            const halfW = Math.max(r, (((sp?.title.length ?? 10) * nm.glyphPx) / 2 + 4) * c.scale);
+            return { l: c.x - halfW, r: c.x + halfW, t: c.y - r, b: c.y + r + nm.labelHPx * c.scale };
+        });
+        const clear = (box: { l: number; r: number; t: number; b: number }) =>
+            box.l >= 4 &&
+            box.r <= vw - 4 &&
+            box.t >= 52 &&
+            box.b <= vh - 4 &&
+            nodeBoxes.every((n) => box.r < n.l || box.l > n.r || box.b < n.t || box.t > n.b);
+
         ends.forEach((end, i) => {
             const { name, value } = dom.endText[i];
             setAttrs(dom.endDots[i], { cx: f(end.p.x), cy: f(end.p.y) });
-            let x: number;
-            let y: number;
-            let anchor: string;
-            if (guides.vertical && end.isStart) {
-                x = end.p.x;
-                y = end.p.y + 20;
-                anchor = 'middle';
-            } else if (guides.vertical) {
-                x = end.p.x - end.side * 16;
-                y = end.p.y - 2;
-                anchor = end.side > 0 ? 'end' : 'start';
-            } else {
-                x = end.isStart ? end.p.x - 14 : end.p.x + 14;
-                y = end.side > 0 ? end.p.y + 22 : end.p.y - 18;
-                anchor = end.isStart ? 'end' : 'start';
-            }
             setText(name, end.name);
-            setText(value, `${formatPow10(end.exponent)} m`);
-            setAttrs(name, { x: f(x), y: f(y), 'text-anchor': anchor });
-            setAttrs(value, { x: f(x), y: f(y + 12), 'text-anchor': anchor });
+            setSciText(value, `${formatPow10(end.exponent)} m`);
+            const w = Math.max(end.name.length * 7.4, 8 * 6.6);
+            const h = end.name ? 26 : 14;
+            // Candidate spots around the ruler end, preferred first; take the first that clears every
+            // sphere and label, falling back to the preferred spot
+            type Spot = { x: number; y: number; anchor: 'start' | 'middle' | 'end' };
+            const beyond: Spot = guides.vertical
+                ? end.isStart
+                    ? { x: end.p.x, y: end.p.y + 20, anchor: 'middle' }
+                    : { x: end.p.x, y: end.p.y - 22, anchor: 'middle' }
+                : end.isStart
+                  ? { x: end.p.x - 64, y: end.p.y + 2, anchor: 'end' }
+                  : { x: end.p.x + 64, y: end.p.y + 2, anchor: 'start' };
+            const spots: Spot[] = [
+                beyond,
+                { x: end.p.x - end.side * 16, y: end.p.y - 2, anchor: end.side > 0 ? 'end' : 'start' },
+                { x: end.p.x + end.side * 16, y: end.p.y - 2, anchor: end.side > 0 ? 'start' : 'end' },
+                { x: end.p.x, y: end.p.y + 20, anchor: 'middle' },
+                { x: end.p.x, y: end.p.y - 22, anchor: 'middle' },
+                { x: end.isStart ? end.p.x - 14 : end.p.x + 14, y: end.p.y + 22, anchor: end.isStart ? 'end' : 'start' },
+            ];
+            const boxOf = (sp: Spot) => {
+                const l = sp.anchor === 'start' ? sp.x : sp.anchor === 'end' ? sp.x - w : sp.x - w / 2;
+                return { l, r: l + w, t: sp.y - 10, b: sp.y - 10 + h };
+            };
+            const spot = spots.find((sp) => clear(boxOf(sp))) ?? beyond;
+            setAttrs(name, { x: f(spot.x), y: f(spot.y), 'text-anchor': spot.anchor });
+            setAttrs(value, { x: f(spot.x), y: f(spot.y + (end.name ? 12 : 0)), 'text-anchor': spot.anchor });
         });
 
         if (guides.freeLabel) {
@@ -642,7 +724,7 @@ export class ScaleAtlasHome {
             const ly = guides.vertical ? p.foot.y + 4 : p.foot.y + above;
             setAttrs(dom.probeTether, { x1: f(p.at.x), y1: f(p.at.y), x2: f(p.foot.x), y2: f(p.foot.y) });
             setAttrs(dom.probeFoot, { cx: f(p.foot.x), cy: f(p.foot.y) });
-            setText(dom.probeLabel, `${formatPow10(p.exponent)} m`);
+            setSciText(dom.probeLabel, `${formatPow10(p.exponent)} m`);
             setAttrs(dom.probeLabel, { x: f(lx), y: f(ly), 'text-anchor': guides.vertical ? 'start' : 'middle' });
 
             // "What lives at this scale": nearest real reference length, never while a sphere is previewed.
@@ -654,7 +736,7 @@ export class ScaleAtlasHome {
             } else {
                 dom.probeRef.style.display = '';
                 const text = `≈ ${formatPow10(ref.exponent)} m · ${ref.label}${ref.tier === 'open_question' ? ' · open question' : ''}`;
-                setText(dom.probeRef, text);
+                setSciText(dom.probeRef, text);
                 dom.probeRef.classList.toggle('is-open-question', ref.tier === 'open_question');
                 // Keep the line on screen on narrow portrait layouts (~6.2 px per glyph at 10 px mono)
                 const approxW = [...text].length * 6.2;
@@ -680,6 +762,24 @@ export class ScaleAtlasHome {
         this.armedId = null;
         this.motion.setHoveredId(null);
         this.setWhisper(null);
+    }
+
+    /** Keep spheres clear of the intro text (its visible lines, not the wider section box). */
+    private updateObstacles(): void {
+        const hero = this.root.querySelector<HTMLElement>('#home-hero');
+        if (!hero) {
+            this.motion.setObstacles([]);
+            return;
+        }
+        // One obstacle per rendered text line, so a short last line doesn't reserve a full-width block
+        const lines: DOMRect[] = [];
+        for (const child of hero.children) {
+            if (getComputedStyle(child).display === 'none') continue;
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) lines.push(r);
+        }
+        this.motion.setObstacles(lines.map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })));
     }
 
     private wakeFrame(): void {
@@ -722,7 +822,9 @@ export class ScaleAtlasHome {
 
         this.clearNodeListeners();
         const vw = window.innerWidth || 1280;
-        const sphereSize = vw <= 640 ? 56 : 74;
+        const sphereSize = sphereSizeFor(vw, window.innerHeight || 800);
+        const drawSize = Math.round(sphereSize * SPHERE_SUPERSAMPLE);
+        stage.style.setProperty('--atlas-k', String(SPHERE_SUPERSAMPLE));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
         // DOM (and so Tab) order follows the ruler: scale-bound modules small → large, then scale-free ones
@@ -740,12 +842,12 @@ export class ScaleAtlasHome {
                     data-module-id="${mod.id}"
                     style="--card-accent:${mod.accentHex};"
                 >
-                    <span class="sphere-orb" style="width:${sphereSize}px;height:${sphereSize}px;">
-                        <canvas class="sphere-orb-canvas" width="${Math.round(sphereSize * dpr)}" height="${Math.round(sphereSize * dpr)}"></canvas>
+                    <span class="sphere-orb" style="width:${drawSize}px;height:${drawSize}px;">
+                        <canvas class="sphere-orb-canvas" width="${Math.round(drawSize * dpr)}" height="${Math.round(drawSize * dpr)}"></canvas>
                     </span>
                     <span class="wave-node-body">
                         <span class="wave-node-title">${mod.title}</span>
-                        <span class="wave-node-scale">${mod.scaleLabel}</span>
+                        <span class="wave-node-scale">${superscriptHtml(mod.scaleLabel)}</span>
                         <span class="sr-only">. ${EPISTEMIC_META[mod.epistemicTier].title}. ${mod.subtitle}</span>
                     </span>
                 </a>
@@ -771,6 +873,9 @@ export class ScaleAtlasHome {
                 el: node,
                 ctx2d,
                 logicalSize: sphereSize,
+                drawSize,
+                anchorY: 4 * SPHERE_SUPERSAMPLE + drawSize / 2,
+                tier: mod.epistemicTier,
                 lastPhase: Number.NaN,
                 lastLock: -1,
             });

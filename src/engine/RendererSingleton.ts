@@ -82,6 +82,10 @@ export class RendererSingleton {
         }
         if (cameraOpts) {
             this.cameraRig.configure(cameraOpts, true);
+            // Pose the camera now, not on the next frame: UI mounted in the same tick (the home atlas)
+            // projects through this camera, and a paused or throttled renderer may not tick soon
+            this.cameraRig.update(0, this.camera, false);
+            this.camera.updateMatrixWorld();
         }
         this.currentScene = next;
         next.mount({

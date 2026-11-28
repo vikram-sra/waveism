@@ -75,6 +75,7 @@
 npm install
 npm run dev        # Vite dev server
 npm test           # physics & lifecycle tests
+npm run e2e        # browser tests on the production build (run npm run build first)
 npm run verify     # full release gate: typecheck, tests, build, budgets, source guards, agent sync
 npm run build      # production build in dist/
 ./run.mjs serve    # serve the built dist/ locally

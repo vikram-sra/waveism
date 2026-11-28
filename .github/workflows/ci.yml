@@ -5,6 +5,11 @@ on:
     branches: [main, mvp3]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update-snapshots:
+        description: 'Regenerate Linux screenshot baselines and upload them as an artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,7 +33,7 @@ jobs:
 
       - run: npm ci
 
-      # typecheck → vitest → vite build + prerender → gzip budgets → legacy audit → agent sync check
+      # typecheck → vitest → vite build + prerender → gzip budgets → source guards → agent sync check
       - run: npm run verify
 
       - name: Upload dist on failure
@@ -37,4 +42,50 @@ jobs:
         with:
           name: dist
           path: dist
+          if-no-files-found: ignore
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - run: npm run build
+
+      # Layout, behaviour and route tests always run. Visual tests compare against
+      # e2e/__screenshots__/**-linux.png and skip until those baselines are committed.
+      - name: Run browser tests
+        if: ${{ !inputs.update-snapshots }}
+        run: npm run e2e
+
+      - name: Regenerate Linux baselines
+        if: ${{ inputs.update-snapshots }}
+        run: npm run e2e:update
+
+      - name: Upload Linux baselines
+        if: ${{ inputs.update-snapshots }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshot-baselines
+          path: e2e/__screenshots__
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
           if-no-files-found: ignore
