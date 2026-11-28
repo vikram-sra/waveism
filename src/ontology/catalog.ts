@@ -283,7 +283,7 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         equationLabel: 'Density Contrast Field',
         accentHex: '#38bdf8',
         baseFreqHz: 440.0,
-        summary: 'Primordial quantum fluctuations amplified by gravity collapse into cosmic sheets, filaments, and deep voids.',
+        summary: 'Small primordial density fluctuations, amplified by gravity, collapse into sheets, filaments and halos around deep voids.',
         symbols: [
             { symbol: 'δ', name: 'Density Contrast', meaning: 'Fractional overdensity relative to cosmic mean' },
             { symbol: 'ρ̄', name: 'Mean Cosmic Density', meaning: 'Spatially averaged matter density', unit: 'kg/m³' },

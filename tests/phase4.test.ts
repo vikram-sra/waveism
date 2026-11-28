@@ -194,7 +194,7 @@ describe('Phase 4 Wormhole, Relativity & Cosmology Kernels', () => {
     });
 });
 
-describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () => {
+describe('Phase 4 Full Catalog, 12-Module Registry & 47-Mode MathML Audit', () => {
     const ALL_MODE_TABLES: Record<string, ModeSpec[]> = {
         uncertainty: UNCERTAINTY_MODES,
         quantum: QUANTUM_MODES,
@@ -210,7 +210,7 @@ describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () =
         cosmic: COSMIC_MODES,
     };
 
-    it('registers all 12 catalog entries in SCENE_REGISTRY, and backed by compiled MathML across all 46 modes', async () => {
+    it('registers all 12 catalog entries in SCENE_REGISTRY, and backed by compiled MathML across all 47 modes', async () => {
         expect(MODULE_CATALOG.length).toBe(12);
         let totalModes = 0;
 
@@ -237,6 +237,6 @@ describe('Phase 4 Full Catalog, 12-Module Registry & 46-Mode MathML Audit', () =
             loaded.dispose();
         }
 
-        expect(totalModes).toBe(46);
+        expect(totalModes).toBe(47);
     });
 });

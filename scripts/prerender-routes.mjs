@@ -60,7 +60,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Fabric | Waveism',
             description:
-                'Relativity of simultaneity tilted hyperplanes, comoving FRW metric grid expansion, and stochastic Fickian thermal diffusion.',
+                'Relativity of simultaneity tilted hyperplanes, comoving FRW metric grid expansion, stochastic Fickian thermal diffusion, and the relativistic mass shell E² = (pc)² + (m₀c²)².',
         },
     ],
     [
@@ -100,7 +100,7 @@ const PORTED_MODULES = new Map([
         {
             title: 'Cosmic Web | Waveism',
             description:
-                "Zel'dovich large-scale cosmic filaments, baryon acoustic oscillation correlation shells, and relativistic dispersion E² = (pc)² + (m₀c²)².",
+                "Large-scale cosmic web of walls, filaments and voids, Zel'dovich pancakes, and the baryon acoustic oscillation sound horizon r_d ≈ 147 Mpc.",
         },
     ],
 ]);

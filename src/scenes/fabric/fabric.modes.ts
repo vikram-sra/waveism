@@ -73,4 +73,32 @@ export const FABRIC_MODES: ModeSpec[] = [
         },
         sources: ['Einstein, A. (1905). Annalen der Physik 17, 549.'],
     },
+    {
+        id: 'emc2',
+        label: 'Energy–Momentum',
+        year: 'Einstein 1905 / Minkowski 1908',
+        epistemicTier: 'established',
+        equationKey: 'fabric:emc2',
+        equationLabel: 'Relativistic Dispersion',
+        summary:
+            'Energy, momentum, and rest mass obey the Lorentz-invariant dispersion relation E² = (pc)² + (m₀c²)², forming mass-shell hyperboloids in momentum space, asymptotic to the null cone E = pc. For the matching Klein–Gordon wave, rest mass opens a frequency gap ω₀ = m₀c²/ħ.',
+        caveat:
+            'E₀ = m₀c² is the rest energy, the p = 0 point of the shell. Photons (m₀ = 0) have E = pc.',
+        waveismBridge: 'Analogy: mass behaves like a waveguide cutoff.',
+        slider: {
+            label: 'Rest Mass (m₀)',
+            min: 0,
+            max: 5.0,
+            step: 0.2,
+            defaultValue: 2.0,
+            unit: ' GeV/c²',
+            decimals: 1,
+        },
+        sources: [
+            'Einstein, Ann. Phys. 18, 639 (1905)',
+            'Taylor & Wheeler, Spacetime Physics 2nd ed. (1992), ch. 7',
+            'Okun, Physics Today 42(6), 31 (1989)',
+            'Peskin & Schroeder (1995), ch. 2',
+        ],
+    },
 ];
