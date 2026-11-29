@@ -107,7 +107,7 @@ export const QUANTUM_MODES: ModeSpec[] = [
         summary:
             'Periodically driven (Floquet) many-body spin lattices break discrete time-translation symmetry by oscillating robustly at an integer multiple 2T of the drive period T.',
         caveat:
-            'Watanabe & Oshikawa (2015) proved time crystals cannot exist in thermal equilibrium; they strictly require non-equilibrium periodic driving or prethermal stabilization.',
+            'Watanabe & Oshikawa (2015) proved time crystals cannot exist in thermal equilibrium; they strictly require non-equilibrium periodic driving or prethermal stabilization. The 3D lattice animation is a schematic visual rather than a many-body Floquet spin simulation.',
         waveismBridge:
             'Subharmonic entrainment demonstrates how driven oscillatory lattices lock into stable collective temporal rhythms.',
         slider: {

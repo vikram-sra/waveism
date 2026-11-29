@@ -266,7 +266,7 @@ export const MODULE_CATALOG: ModuleMeta[] = [
         summary: 'Space itself stretches everywhere with scale factor a(t), redshifting photons as dark energy Λ accelerates expansion.',
         symbols: [
             { symbol: 'H', name: 'Hubble Parameter', meaning: 'Fractional expansion rate ȧ/a', unit: 'km/s/Mpc' },
-            { symbol: 'ρ', name: 'Energy Density', meaning: 'Matter plus radiation density driving deceleration', unit: 'kg/m³' },
+            { symbol: 'ρ', name: 'Mass Density', meaning: 'Total mass-equivalent density (matter plus radiation, ε/c²) driving deceleration', unit: 'kg/m³' },
             { symbol: 'Λ', name: 'Cosmological Constant', meaning: 'Vacuum energy density driving late acceleration', unit: 'm⁻²' },
         ],
     },

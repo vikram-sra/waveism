@@ -9,7 +9,7 @@ export const WORMHOLE_MODES: ModeSpec[] = [
         equationKey: 'wormhole:morris-thorne',
         equationLabel: 'Flamm / Throat Embedding',
         summary:
-            'A smooth spherical throat of radius b₀ connecting two asymptotically flat regions via the exact embedding profile z(r) = ±b₀ ln(r/b₀ + √(r²/b₀² − 1)).',
+            'A smooth spherical throat of radius b₀ connecting two asymptotically flat regions via the constant-shape-function (b(r) = b₀) Flamm embedding z(r) = ±2√(b₀(r − b₀)).',
         caveat:
             'Keeping a traversable throat open violates the Null Energy Condition (NEC), requiring exotic negative energy density not confirmed in macroscopic quantities.',
         waveismBridge:
@@ -57,7 +57,7 @@ export const WORMHOLE_MODES: ModeSpec[] = [
         equationKey: 'wormhole:alcubierre',
         equationLabel: 'York Extrinsic Curvature (θ)',
         summary:
-            'Visualizes the York expansion scalar θ = v_s (x_s/r_s) df/dr_s: spacetime contracts ahead of the bubble (blue, θ < 0) and expands behind (crimson, θ > 0).',
+            'Visualizes the York expansion scalar θ = v_s ((x − x_s)/r_s) df/dr_s: spacetime contracts ahead of the bubble (blue, θ < 0) and expands behind (crimson, θ > 0).',
         caveat:
             'Requires vast negative energy density violating weak/null energy conditions, and the bubble wall lies causally disconnected from the interior pilot.',
         waveismBridge:

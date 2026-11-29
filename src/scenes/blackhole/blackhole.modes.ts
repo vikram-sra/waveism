@@ -38,7 +38,7 @@ export const BLACKHOLE_MODES: ModeSpec[] = [
         summary:
             'Astrophysical black holes carry angular momentum a_* = a/M ∈ [0, 0.998]. Spin shrinks the event horizon r_+ = M + √(M² − a²) inside an oblate ergosphere and drags the prograde ISCO inward from 6M toward 1M.',
         caveat:
-            'In the ergosphere (r_+ < r < r_E), no timelike observer can remain static relative to distant stars—frame-dragging enforces co-rotation, though escape remains possible.',
+            'In the ergosphere (r_+ < r < r_E), no timelike observer can remain static relative to distant stars—frame-dragging enforces co-rotation, though escape remains possible. The raymarcher integrates Schwarzschild null geodesics; only the horizon, ISCO, and ergosphere reflect spin.',
         waveismBridge:
             'Frame-dragging behaves like a relativistic rotational current in the spacetime metric, breaking spherical symmetry into a chiral vortex.',
         slider: {
@@ -65,7 +65,7 @@ export const BLACKHOLE_MODES: ModeSpec[] = [
         summary:
             'Magnetorotational turbulence heats infalling plasma into a glowing Keplerian disk terminating at the ISCO, converting ~5.7% of rest mass to light for Schwarzschild and up to ~32–42% for rapid Kerr spin.',
         caveat:
-            'Relativistic Doppler beaming boosts flux by g⁴ on the approaching side while dimming and redshifting the receding limb.',
+            'Relativistic Doppler beaming boosts bolometric flux by g⁴ (specific intensity by g³) on the approaching side while dimming and redshifting the receding limb; the shader approximates beaming visually.',
         waveismBridge:
             'Gravitational potential energy thermalizes coherent orbital flow into broadband blackbody radiation.',
         slider: {
@@ -133,7 +133,7 @@ export const BLACKHOLE_MODES: ModeSpec[] = [
         },
         sources: [
             'Hawking, S.W. (1974). Nature 248, 30–31.',
-            'Almheiri et al. (2020). Rev. Mod. Phys. 93, 035002.',
+            'Almheiri et al. (2021). Rev. Mod. Phys. 93, 035002.',
         ],
     },
 ];

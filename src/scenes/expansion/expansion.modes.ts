@@ -9,7 +9,7 @@ export const EXPANSION_MODES: ModeSpec[] = [
         equationKey: 'expansion:hubble',
         equationLabel: 'Hubble–Lemaître Law',
         summary:
-            '300 galaxies rendered in 1 InstancedMesh follow a single synchronized scale factor a(t) = 1/(1+z) with velocity v = H₀ d and cosmological redshift color shift.',
+            '300 galaxies follow a single synchronized scale factor a(t) = 1/(1+z) with velocity v = H₀ d and cosmological redshift color shift.',
         caveat:
             'Expansion occurs uniformly everywhere without a cosmic center or outer spatial edge; local Hubble constant tension (~73 vs 67.4 km/s/Mpc) remains under active study.',
         waveismBridge:
@@ -59,9 +59,9 @@ export const EXPANSION_MODES: ModeSpec[] = [
         summary:
             'Multi-multipole acoustic temperature fluctuations ΔT/T on the last-scattering surface (z ≈ 1100, T ≈ 2.725 K), rendered with a Planck diverging colormap.',
         caveat:
-            'True primordial fluctuations are tiny (~10⁻⁵); slider contrast amplifies ΔT/T visually for inspection.',
+            'True primordial fluctuations are tiny (~10⁻⁵); slider contrast amplifies ΔT/T visually for inspection. The displayed sphere is a procedural multi-scale schematic, not a spherical-harmonic synthesis of Planck C_ℓ data.',
         waveismBridge:
-            'Acoustic oscillations in the primordial photon-baryon plasma froze into the large-scale structure of the cosmos.',
+            'Analogy: like standing ripples frozen on a cooling drumhead, primordial acoustic modes left an imprint across the cosmic sky.',
         slider: {
             label: 'ΔT/T Contrast',
             min: 1,
@@ -83,7 +83,7 @@ export const EXPANSION_MODES: ModeSpec[] = [
         summary:
             'Cosmic trumpet profile generated directly from the analytical flat-ΛCDM Friedmann solution: matter-dominated deceleration followed by dark-energy Λ acceleration.',
         caveat:
-            'Early exponential inflation precedes the classical matter-radiation Friedmann regime.',
+            'Early cosmic inflation is a leading hypothesis preceding the classical radiation–matter Friedmann regime.',
         waveismBridge:
             'The cosmic scale envelope transitions from decelerating matter tension to accelerating vacuum expansion.',
         slider: {
