@@ -94,19 +94,26 @@ export function sampleHydrogenOrbital(
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 
-    // Estimate peak density for rejection sampling
-    let maxPdf = 1e-6;
+    // Estimate peak density for rejection sampling (radial × angular maxima)
+    let maxRadial = 1e-6;
     for (let s = 1; s <= 120; s++) {
         const r = (s / 120) * rMax;
         const rho = (2 * r) / n;
         const R = Math.exp(-0.5 * rho) * Math.pow(rho, l) * assocLaguerre(n - l - 1, 2 * l + 1, rho);
-        const pdf = r * r * R * R;
-        if (pdf > maxPdf) maxPdf = pdf;
+        const rad = r * r * R * R;
+        if (rad > maxRadial) maxRadial = rad;
     }
+    let maxAngular = 1e-6;
+    for (let s = 0; s <= 64; s++) {
+        const c = -1 + (2 * s) / 64;
+        const yVal = sphericalHarmonicReal(l, mAbs, c);
+        if (yVal * yVal > maxAngular) maxAngular = yVal * yVal;
+    }
+    const maxPdf = Math.max(1e-12, maxRadial * maxAngular);
 
     let i = 0;
     let guard = 0;
-    while (i < count && guard < count * 80) {
+    while (i < count && guard < count * 250) {
         guard++;
         const r = rand() * rMax;
         const cosT = rand() * 2 - 1;
@@ -116,7 +123,7 @@ export function sampleHydrogenOrbital(
         const Y = sphericalHarmonicReal(l, mAbs, cosT) * (m >= 0 ? Math.cos(mAbs * phi) : Math.sin(mAbs * phi));
         const pdf = (r * r * R * R * Y * Y) / maxPdf;
 
-        if (rand() < Math.min(1, pdf * 1.4)) {
+        if (rand() < pdf) {
             const sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));
             const idx = i * 3;
             positions[idx] = r * scale * sinT * Math.cos(phi);

@@ -81,13 +81,13 @@ export const SPACETIME_MODES: ModeSpec[] = [
         equationKey: 'spacetime:causal-net',
         equationLabel: 'Discrete Causal Partial Order',
         summary:
-            '60 discrete spacetime events linked by causal precedence edges inside a single InstancedMesh + single LineSegments draw call (240 → 2 draw calls).',
+            '60 discrete spacetime events linked strictly by timelike and null causal precedence edges (Δs² ≤ 0, Δt > 0).',
         caveat:
             'Causal Set Theory is an active quantum-gravity research program, not yet empirically established.',
         waveismBridge:
             'Continuous geometry may emerge macroscopically from an underlying discrete causal network.',
         slider: {
-            label: 'Event Coupling',
+            label: 'Causal Horizon',
             min: 10,
             max: 100,
             step: 5,

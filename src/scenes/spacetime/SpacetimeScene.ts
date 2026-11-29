@@ -18,6 +18,7 @@ export class SpacetimeScene implements SceneModule {
 
     private properTau = 0;
     private coordT = 0;
+    private causalEdgeCount = 0;
     private travellerDot: THREE.Mesh | null = null;
     private handStationary: THREE.Mesh | null = null;
     private handMoving: THREE.Mesh | null = null;
@@ -79,7 +80,7 @@ export class SpacetimeScene implements SceneModule {
         if (this.modeId === 'causal-net') {
             return [
                 { label: 'Events', value: '60' },
-                { label: 'Draw Calls', value: '2' },
+                { label: 'Causal Links', value: String(this.causalEdgeCount) },
             ];
         }
         return [
@@ -184,11 +185,12 @@ export class SpacetimeScene implements SceneModule {
                 for (let j = i + 1; j < count; j++) {
                     const dt = pts[j].y - pts[i].y;
                     const dr = Math.hypot(pts[j].x - pts[i].x, pts[j].z - pts[i].z);
-                    if (dt > 0.2 && dr <= dt * 1.3 * this.coupling) {
+                    if (dt > 0.2 && dr <= dt && dt <= 2.5 + 15.5 * this.coupling) {
                         edgeVerts.push(pts[i].x, pts[i].y, pts[i].z, pts[j].x, pts[j].y, pts[j].z);
                     }
                 }
             }
+            this.causalEdgeCount = edgeVerts.length / 6;
             const eGeo = new THREE.BufferGeometry();
             eGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgeVerts, 3));
             const lines = new THREE.LineSegments(

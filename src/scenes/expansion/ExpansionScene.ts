@@ -166,7 +166,11 @@ export class ExpansionScene implements SceneModule {
                         vec3 p = position;
                         float normX = (p.x + 14.0) / 28.0;
                         float localStretch = mix(1.0, uStretch, normX);
-                        float phase = p.x * (2.6 / localStretch) - uTime * 3.5;
+                        float dS = uStretch - 1.0;
+                        float integralX = abs(dS) < 1e-4
+                            ? (p.x + 14.0)
+                            : 28.0 * log(localStretch) / dS;
+                        float phase = 2.6 * integralX - uTime * 3.5;
                         p.y += sin(phase) * 2.6;
                         vX = normX;
                         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);

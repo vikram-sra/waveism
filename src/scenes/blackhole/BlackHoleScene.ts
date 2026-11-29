@@ -387,7 +387,7 @@ export class BlackHoleScene implements SceneModule {
 
         if (this.modeId === 'schwarzschild') {
             const rs = this.currentRsWorld();
-            const photonGeo = new THREE.TorusGeometry(1.5 * rs, 0.035, 16, 128);
+            const photonGeo = new THREE.TorusGeometry(1.5, 0.025, 16, 128);
             photonGeo.rotateX(Math.PI / 2);
             const photonMat = new THREE.MeshBasicMaterial({
                 color: 0xfbbf24,
@@ -396,6 +396,7 @@ export class BlackHoleScene implements SceneModule {
                 depthWrite: false,
             });
             group.add(new THREE.Mesh(photonGeo, photonMat));
+            group.scale.setScalar(rs);
         } else if (this.modeId === 'kerr') {
             const sphereGeo = new THREE.SphereGeometry(1, 32, 20);
             const wireGeo = new THREE.WireframeGeometry(sphereGeo);
@@ -518,8 +519,7 @@ export class BlackHoleScene implements SceneModule {
             this.modeId === 'hawking' ? Math.min(1.0, 20 / Math.max(1, this.massSolar)) : 0.0;
 
         if (this.overlayGroup && this.modeId === 'schwarzschild') {
-            const ringScale = rs / 1.66;
-            this.overlayGroup.scale.setScalar(ringScale * 0.6);
+            this.overlayGroup.scale.setScalar(rs);
         }
 
         if (this.hawkingPoints && this.hawkingPhases && realDt > 0) {

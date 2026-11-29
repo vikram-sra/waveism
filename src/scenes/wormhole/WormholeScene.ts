@@ -5,6 +5,9 @@ import type { ModeSpec, TelemetryItem } from '../../ontology/types';
 import { alcubierreYorkTheta } from '../../physics/cosmology';
 import { WORMHOLE_MODES } from './wormhole.modes';
 
+const ALCUBIERRE_R = 4.0;
+const ALCUBIERRE_SIGMA = 1.2;
+
 export class WormholeScene implements SceneModule {
     readonly id = 'wormhole';
     private readonly registry = new DisposableRegistry();
@@ -63,8 +66,8 @@ export class WormholeScene implements SceneModule {
 
     getTelemetry(): TelemetryItem[] {
         if (this.modeId === 'alcubierre') {
-            const ahead = alcubierreYorkTheta(4.0, 0, 0, 0, this.warpVs, 4.0, 1.2);
-            const behind = alcubierreYorkTheta(-4.0, 0, 0, 0, this.warpVs, 4.0, 1.2);
+            const ahead = alcubierreYorkTheta(ALCUBIERRE_R, 0, 0, 0, this.warpVs, ALCUBIERRE_R, ALCUBIERRE_SIGMA);
+            const behind = alcubierreYorkTheta(-ALCUBIERRE_R, 0, 0, 0, this.warpVs, ALCUBIERRE_R, ALCUBIERRE_SIGMA);
             return [
                 { label: 'v_s', value: `${this.warpVs.toFixed(1)} c` },
                 { label: 'θ_front', value: ahead.toFixed(2) },
@@ -153,8 +156,8 @@ export class WormholeScene implements SceneModule {
                     varying vec2 vXz;
                     void main() {
                         vec3 p = position;
-                        float R = 4.2;
-                        float sig = 1.1;
+                        float R = ${ALCUBIERRE_R.toFixed(1)};
+                        float sig = ${ALCUBIERRE_SIGMA.toFixed(1)};
                         float rs = max(0.05, length(p.xz));
                         float tp = tanh(sig * (rs + R));
                         float tm = tanh(sig * (rs - R));

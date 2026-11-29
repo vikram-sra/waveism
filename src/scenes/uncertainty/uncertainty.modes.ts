@@ -59,7 +59,7 @@ export const UNCERTAINTY_MODES: ModeSpec[] = [
         summary:
             'Coupling to an environment suppresses off-diagonal interference terms of the reduced density matrix ρ, reducing state purity Tr(ρ²) toward classical pointer outcomes.',
         caveat:
-            'Decoherence explains why macroscopic interference vanishes rapidly without invoking conscious observers.',
+            'Decoherence explains why macroscopic interference vanishes rapidly without invoking conscious observers. The contracting point cloud is a schematic visual of coherence loss rather than spatial wavefunction collapse.',
         waveismBridge:
             'Environmental phase scattering disperses coherent superpositions into mixed classical ensembles.',
         slider: {

@@ -265,7 +265,7 @@ export class FabricScene implements SceneModule {
         } else if (this.modeId === 'diffusion' && this.diffPts && dt > 0 && this.diffusivity > 0) {
             const attr = this.diffPts.geometry.attributes.position as THREE.BufferAttribute;
             const arr = attr.array as Float32Array;
-            const sigma = Math.sqrt(2 * this.diffusivity * dt) * 1.4;
+            const sigma = Math.sqrt(2 * this.diffusivity * dt) * Math.sqrt(3);
             let sumSq = 0;
             const n = arr.length / 3;
             for (let i = 0; i < n; i++) {

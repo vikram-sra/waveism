@@ -9,7 +9,7 @@ export const ARROW_MODES: ModeSpec[] = [
         equationKey: 'arrow:entropy',
         equationLabel: 'Boltzmann Entropy',
         summary:
-            '3,000 micro-reversible particles expand from a low-entropy corner into a 6×6×6 volume with exact specular walls. Tap anywhere on the box to reverse all velocities (v → −v) and watch trajectories retrace back to order.',
+            '3,000 micro-reversible particles expand from a tight low-entropy core at the center into a 6×6×6 volume with exact specular walls. Tap anywhere on the box to reverse all velocities (v → −v) and watch trajectories retrace back to order.',
         caveat:
             'The thermodynamic arrow arises from low-entropy initial conditions (Past Hypothesis) plus overwhelming phase-space volume, not time-asymmetric micro-laws.',
         waveismBridge:
